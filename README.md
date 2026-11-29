@@ -1,0 +1,170 @@
+# PHARMAGEN AI
+
+Motor de predição de atividade funcional e seletividade para GPCRs aminérgicos de classe A.
+
+**Estado: Fase 0 — auditoria e fundação.** Não há motor científico implementado. Não há predição, docking, curadoria ou modelo treinado. Este repositório contém a fundação sobre a qual eles serão construídos, e a declaração explícita do que ainda não existe.
+
+Implementação do Documento Mestre v2.0 (28/11/2026).
+
+---
+
+## O que este repositório faz hoje
+
+| Entregue | Onde |
+| --- | --- |
+| Estrutura de repositório conforme §8.6 | árvore do projeto |
+| API FastAPI com contratos validados e health checks | `backend/app/api/v1/` |
+| Declaração pública de capacidades e de exclusões | `GET /api/v1/meta/capabilities` |
+| Banco com identidade, execução, ambiente de software e proveniência de licença | `backend/app/models/`, migração `0001` |
+| Logging estruturado em JSON | `backend/app/core/logging.py` |
+| Chave de cache por hash de execução (§8.3) | `backend/app/core/provenance.py` |
+| Regras farmacológicas invioláveis como código testável | `backend/app/core/pharmacology_rules.py` |
+| Ambientes reproduzíveis | `docker-compose.yml`, `infrastructure/docker/` |
+
+## O que este repositório **não** faz
+
+Esta lista é parte da especificação, não aviso legal:
+
+- Não prediz classe funcional, eficácia, potência, seletividade ou risco ADMET.
+- Não faz docking nem calcula o índice de seletividade conformacional.
+- Não tem pipeline de curadoria nem Curation Console.
+- Não contém modelo treinado, conjunto de treino ou métrica de desempenho.
+- Não afirma que qualquer molécula é segura, eficaz ou candidata a fármaco.
+- Não é ferramenta de decisão clínica e não é dispositivo médico na finalidade declarada (§14.4).
+- Nenhum dado sintético ou mock é exibido como resultado real.
+
+## A ordem importa
+
+O Documento Mestre é explícito: **nenhuma linha de código de modelagem deve ser escrita antes da Fase A** — o inventário de quantos ligantes existem, por classe funcional e por tipo de ensaio, nos receptores-alvo (ADRB2, ADRB1).
+
+Esta fundação é deliberadamente neutra quanto ao resultado da Fase A. Se o inventário disser que não há rótulo funcional suficiente, as saídas previstas são, nesta ordem:
+
+1. Estender ao conjunto de transferência aminérgico.
+2. Reduzir T1 a problema binário e tratar eficácia por regressão contínua (T2).
+3. Se nenhuma das duas resolver, o projeto não segue na forma atual.
+
+Nada do que está neste repositório presume que a hipótese central é verdadeira. Ver `docs/fase-a-inventario.md`.
+
+---
+
+## Instalação
+
+Requisitos: Python 3.12+, Docker com Compose, Node 20+ (opcional, para o frontend).
+
+```bash
+git clone git@github.com:RRFuso/pharmagen-ai.git
+cd pharmagen-ai
+cp .env.example .env     # edite POSTGRES_PASSWORD antes de subir
+```
+
+### Com Docker (recomendado)
+
+```bash
+docker compose up --build
+```
+
+Sobe Postgres com pgvector, Redis e a API. As migrações rodam automaticamente antes do servidor.
+
+- API: http://localhost:8000
+- Documentação interativa: http://localhost:8000/docs
+- Capacidades declaradas: http://localhost:8000/api/v1/meta/capabilities
+
+### Sem Docker
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+
+# Postgres com a extensão pgvector precisa estar disponível
+alembic -c backend/alembic.ini upgrade head
+uvicorn backend.app.main:app --reload
+```
+
+### Frontend
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+A única tela da Fase 0 é a declaração de capacidades. Isso é intencional.
+
+## Testes
+
+```bash
+# Sem dependências externas
+python -m pytest -m "not requires_db"
+
+# Com Postgres e Redis disponíveis
+python -m pytest
+
+# Apenas as regras científicas
+python -m pytest -m scientific
+
+# Lint
+python -m ruff check .
+```
+
+Três camadas de teste, conforme §8.5:
+
+- `tests/unit/` — unidades isoladas (hash de execução, configuração).
+- `tests/integration/` — API com dependências.
+- `tests/scientific_validation/` — **regras científicas do Documento Mestre.** Falha aqui bloqueia release. Não mede desempenho de modelo; garante que a plataforma não consegue afirmar mais do que a evidência sustenta.
+
+## Estrutura
+
+```
+pharmagen-ai/
+├── frontend/              # React + TypeScript (Fase 0: tela de capacidades)
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/        # rotas e contratos
+│   │   ├── core/          # config, logging, proveniência, regras científicas
+│   │   ├── database/      # base declarativa e sessão
+│   │   ├── models/        # ORM
+│   │   ├── schemas/       # contratos Pydantic
+│   │   └── services/      # (Fase 1)
+│   └── alembic/           # migrações
+├── engine/                # motores científicos — interface declarada, não implementada
+│   ├── representations/   # descritores, embeddings, contatos (Fase C)
+│   ├── protein_intelligence/
+│   ├── binding_intelligence/  # docking em dois estados, ISC (Fase 2)
+│   ├── pharmacology/      # T1–T4, conformal, domínio (Fase D)
+│   ├── experimental/      # ingestão e comparação (Fase 1)
+│   └── knowledge/
+├── curation/              # pipeline e regras de harmonização (Fase 1)
+├── workflows/             # orquestração por domínio
+├── datasets/              # versionados, com procedência de licença
+├── experiments/PHARMAGEN-001/   # protocolo pré-registrado
+├── infrastructure/
+├── tests/
+└── docs/
+```
+
+Cada subpacote de `engine/` tem docstring que declara o que fará, em que fase e sob que regra científica — e levanta `NotImplementedError` em vez de devolver resultado falso. A alternativa, oito pacotes vazios, convida a construir oito módulos rasos em paralelo (§8.6).
+
+## Licenciamento de dados
+
+Restrição que afeta o modelo de negócio, não detalhe de conformidade:
+
+| Recurso | Licença | Consequência |
+| --- | --- | --- |
+| ChEMBL | CC-BY-SA 3.0 | Share-alike sobre base curada derivada. Exige parecer antes da oferta Enterprise |
+| BindingDB | CC-BY-SA (importado do ChEMBL) ou CC-BY (curado próprio) | Rastrear origem por registro |
+| Boltz-2 | MIT | Via limpa. Baseline de afinidade |
+| AlphaFold 3 | Parâmetros não comerciais | **Excluído de qualquer caminho comercial** |
+
+A tabela `data_provenance` registra licença **por registro, não por base** — é o que torna possível separar fisicamente a camada de dado de terceiro da camada de curadoria própria (§14.1). Nenhuma base ou modelo é incorporado sem revisão documentada de licença de código, pesos, dados de treino e dependências.
+
+## Documentação
+
+- `docs/arquitetura.md` — camadas, fluxo e por que a camada de representação existe
+- `docs/fase-a-inventario.md` — o que a Fase A precisa responder antes de qualquer modelagem
+- `docs/regras-cientificas.md` — as regras invioláveis e onde cada uma está codificada
+- `docs/decisions/` — registro de decisões arquiteturais (ADR)
+- `experiments/PHARMAGEN-001/README.md` — protocolo pré-registrado
+
+## Limites e aviso
+
+PHARMAGEN AI é ferramenta de pesquisa e de apoio à decisão científica. Nenhuma saída substitui validação experimental ou revisão especializada. Na finalidade declarada — pesquisa e priorização de hipóteses — a plataforma não é dispositivo médico nem ferramenta de decisão clínica. Qualquer mudança de finalidade que aproxime o produto de uso clínico ou diagnóstico exige reavaliação regulatória específica, inclusive perante a ANVISA, antes de ser anunciada.
+
+Os determinantes estruturais da §4.2 do Documento Mestre são hipóteses derivadas da literatura e devem ser verificados contra fontes primárias antes da implementação, com referência registrada para cada um. Nenhum deles está implementado neste repositório.

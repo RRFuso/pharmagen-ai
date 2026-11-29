@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Segredos e ambiente — nunca versionar (§8.5)
+.env
+.env.local
+*.pem
+*.key
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Dados e artefatos científicos (versionados fora do git — §9)
+datasets/**/*.csv
+datasets/**/*.tsv
+datasets/**/*.sdf
+datasets/**/*.parquet
+datasets/**/*.db
+!datasets/**/.gitkeep
+!datasets/**/README.md
+!datasets/**/*.manifest.json
+
+# Estruturas e saídas de execução
+*.pdb
+*.cif
+*.mmcif
+*.pdbqt
+!tests/**/fixtures/**
+experiments/**/runs/
+mlruns/
+mlartifacts/
+
+# Sistema
+.DS_Store
+*.log

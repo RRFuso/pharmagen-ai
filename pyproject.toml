@@ -1,0 +1,27 @@
+[project]
+name = "pharmagen-ai"
+version = "0.1.0"
+description = "Motor de predição de atividade funcional e seletividade para GPCRs aminérgicos de classe A"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --strict-markers"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "scientific: valida uma regra científica do Documento Mestre; falha aqui bloqueia release",
+    "requires_db: exige Postgres disponível",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ARG", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/alembic/*" = ["I001"]
+"tests/*" = ["ARG"]
