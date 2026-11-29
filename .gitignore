@@ -44,3 +44,6 @@ mlartifacts/
 # Sistema
 .DS_Store
 *.log
+
+# Artefato de build do TypeScript
+*.tsbuildinfo

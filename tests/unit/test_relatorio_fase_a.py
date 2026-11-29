@@ -5,40 +5,14 @@ from __future__ import annotations
 import pytest
 
 from curation.pipeline.inventario import inventariar_alvo, montar_resultado
-from curation.pipeline.limiares import carregar_limiares
 from curation.pipeline.relatorio import renderizar_markdown
 
 REFERENCIA = "CHEMBL1189"
 
 
 @pytest.fixture
-def limiares(tmp_path):
-    caminho = tmp_path / "limiares.toml"
-    caminho.write_text(
-        """
-[gate]
-minimo_classe_minoritaria = 15
-minimo_total_por_alvo = 50
-minimo_artigos_distintos = 5
-minimo_esqueletos_classe_minoritaria = 5
-maxima_fracao_por_esqueleto = 0.2
-
-[registro]
-fixado_em = "2026-11-29"
-fixado_por = "Rafael Rocco Fuso"
-justificativa = "numero minimo para scaffold split com classe minoritaria presente no teste"
-
-[alvos]
-primario = "P07550"
-secundario = "P08588"
-
-[harmonizacao]
-agonista_referencia = "isoprenaline"
-agonista_referencia_sinonimos = ["isoproterenol"]
-""",
-        encoding="utf-8",
-    )
-    return carregar_limiares(caminho)
+def limiares(limiares_de):
+    return limiares_de()
 
 
 @pytest.fixture

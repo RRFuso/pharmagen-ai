@@ -15,6 +15,7 @@ from curation.pipeline.inventario import (
     ResultadoInventario,
     Veredito,
 )
+from curation.pipeline.poder import poder_implicado
 
 VEREDITO_LEGIVEL = {
     Veredito.SEGUE: "SEGUE — os três limiares registrados foram atingidos",
@@ -128,6 +129,25 @@ def _secao_alvo(alvo: InventarioAlvo) -> list[str]:
             )
         linhas.append("")
 
+    rotulo_bin, n_bin = alvo.classe_minoritaria_binaria()
+    linhas += [
+        "### Desenho binário e pool de regressão (fallbacks)",
+        "",
+        f"- Ligantes 'ativa': **{alvo.ligantes_binario.get('ativa', 0)}**",
+        f"- Ligantes 'não ativa': **{alvo.ligantes_binario.get('nao_ativa', 0)}**",
+        f"- Classe minoritária binária: **{rotulo_bin}** com **{n_bin}**",
+        f"- Conflitos no nível binário: {alvo.conflitos_binario}",
+        f"- Pool de T2 (ligantes com Emax harmonizado): "
+        f"**{alvo.ligantes_com_emax_harmonizado}**",
+        "",
+        "No binário, antagonistas de subtipo indeterminado passam a ser informativos:",
+        "'sem eficácia própria' é resposta binária válida, embora não permita escolher",
+        "entre antagonismo neutro e agonismo inverso (§2.3). O conflito é recalculado no",
+        "nível binário — divergência entre agonista total e parcial não é conflito aqui,",
+        "porque as duas mapeiam para 'ativa'.",
+        "",
+    ]
+
     harm = alvo.harmonizacao
     linhas += [
         "### Harmonização de Emax (§5.1)",
@@ -162,6 +182,8 @@ def _secao_alvo(alvo: InventarioAlvo) -> list[str]:
 
 def renderizar_markdown(resultado: ResultadoInventario) -> str:
     lim = resultado.limiares
+    val = lim["validacao"]
+    dom = lim["dominio"]
     cortes = resultado.cortes_provisorios
 
     linhas = [
@@ -198,6 +220,85 @@ def renderizar_markdown(resultado: ResultadoInventario) -> str:
         "",
         "A ordem importa mais que o número. Limiar fixado depois de ver a contagem é",
         "limiar ajustado ao resultado, e o gate deixa de ser gate.",
+        "",
+        "### Desenho de validação registrado",
+        "",
+        f"- Split: {val['fracao_treino']:.0%} treino / {val['fracao_calibracao']:.0%} "
+        f"calibração / {val['fracao_teste']:.0%} teste",
+        f"- Dobras do scaffold split: **{val['dobras']}**",
+        f"- Nível conformal nominal: **{1 - float(val['alpha_conformal']):.0%}** "
+        f"(α = {val['alpha_conformal']})",
+        "",
+        f"Derivação do mínimo por classe: {lim['minimo_classe_minoritaria']} × "
+        f"{val['fracao_calibracao']:.2f} = "
+        f"{int(lim['minimo_classe_minoritaria'] * float(val['fracao_calibracao']))} "
+        "observações de calibração por classe. A exigência é de 68, para tolerância",
+        "**unilateral** de 5 pontos percentuais com 95% de confiança a α = 0,10.",
+        "",
+        "A tolerância é unilateral de propósito: a falha que importa é subcobertura —",
+        "declarar 90% e entregar menos. Sobrecobertura é conservadora, porque aumenta a",
+        "abstenção e não afirma mais do que a evidência sustenta.",
+        "",
+        "O split entra no registro porque o limiar depende dele: a mesma exigência de",
+        "cobertura daria 454 ligantes com 70/15/15 e 272 com 50/25/25.",
+        "",
+        "### Fallbacks pré-registrados (§10.3, saída 2)",
+        "",
+        f"- T1 binário, mínimo na classe minoritária: "
+        f"**{lim['fallback_t1_minimo_classe_minoritaria']}**",
+        f"- T2 regressão contínua, mínimo total: **{lim['fallback_t2_minimo_total']}**",
+        "",
+        "Registrados antes da contagem, de propósito. Fixar o limiar do fallback depois",
+        "de ver o número do desenho de quatro classes seria a mesma violação de ordem que",
+        "o gate existe para impedir.",
+        "",
+        "### Corte de fora-de-domínio (§5.3) — parâmetros registrados",
+        "",
+        f"- ε = **{dom['epsilon']}** (granularidade medida do Tanimoto ECFP4 nesta série)",
+        f"- Avaliações: {dom['avaliacoes_grade_grossa']} na grade grossa + "
+        f"{dom['avaliacoes_busca']} na busca = **{dom['avaliacoes_totais']}**",
+        f"- Aplicação do teto: **{dom['aplicacao_do_teto']}**",
+        f"- Corte por configuração de ablation: "
+        f"**{'sim' if dom['corte_por_configuracao_de_ablation'] else 'NÃO'}**",
+        f"- Indisponibilidade total reportada à parte: "
+        f"**{'sim' if dom['reportar_indisponibilidade_total'] else 'NÃO'}**",
+        f"- Regra de ramificação: `{dom['regra_ramificacao']}`",
+        f"- Estimado em: **{dom['estimado_em']}**, congelado antes do teste: "
+        f"**{'sim' if dom['congelado_antes_do_teste'] else 'NÃO'}**",
+        "",
+        "A regra de ramificação está fixada antes de ver a forma da curva: se ela for",
+        "unimodal, busca de Fibonacci; se for monótona, Fibonacci não se aplica e o corte",
+        "sai por bisseção na fronteira que respeita o teto de abstenção.",
+        "",
+        "#### Tetos de fora-de-domínio e o poder que eles implicam",
+        "",
+        "Os tetos são decisões de produto, aplicadas **por classe**, e governam apenas a",
+        "marcação de fora-de-domínio. A taxa de inconclusivo do conjunto conformal é",
+        "governada por α e reportada à parte; a indisponibilidade total é a união das duas.",
+        "",
+        "Abstenção remove compostos do estimador de acurácia entre não abstidos, que é a",
+        "métrica do critério de sucesso da §10.7. A tabela mostra o que cada teto deixa:",
+        "",
+        "| Caso de uso | Teto | Disponível | n efetivo | IC 95% | Leitura |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
+    ]
+
+    for caso, teto in dom["tetos_fora_de_dominio"].items():
+        poder = poder_implicado(
+            minimo_por_classe=int(lim["minimo_classe_minoritaria"]),
+            fracao_teste=float(val["fracao_teste"]),
+            teto=float(teto),
+        )
+        linhas.append(
+            f"| {caso.replace('_', ' ')} | {teto:.0%} | "
+            f"{poder.disponibilidade_minima:.0%} | {poder.n_efetivo} | "
+            f"±{poder.meia_largura * 100:.1f}pp | {poder.classificacao} |"
+        )
+
+    linhas += [
+        "",
+        "**Compromisso pré-registrado:** se a taxa observada tornar a avaliação",
+        "inconclusiva, isso é reportado. O teto não é aumentado depois de ver o resultado.",
         "",
         "## Faixas de corte usadas nesta contagem (provisórias)",
         "",

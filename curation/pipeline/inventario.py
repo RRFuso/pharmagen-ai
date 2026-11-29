@@ -66,6 +66,20 @@ CLASSES_DO_GATE = (
     FunctionalClass.INVERSE_AGONIST,
 )
 
+#: Mapeamento das quatro classes para o desenho binário do fallback (§10.3,
+#: saída 2). Antagonistas de subtipo indeterminado — fora do gate de quatro
+#: classes porque não se distingue neutro de inverso sem atividade constitutiva
+#: (§2.3) — tornam-se informativos aqui: "sem eficácia própria" é resposta
+#: binária válida. A classe minoritária binária é por isso mais povoada que
+#: qualquer classe de quatro.
+BINARIO = {
+    FunctionalClass.FULL_AGONIST.value: "ativa",
+    FunctionalClass.PARTIAL_AGONIST.value: "ativa",
+    FunctionalClass.NEUTRAL_ANTAGONIST.value: "nao_ativa",
+    FunctionalClass.INVERSE_AGONIST.value: "nao_ativa",
+    FunctionalClass.ANTAGONIST_SUBTYPE_UNDETERMINED.value: "nao_ativa",
+}
+
 #: Conflitos listados no relatório. O total é sempre reportado.
 LIMITE_CONFLITOS_LISTADOS = 50
 
@@ -137,10 +151,33 @@ class InventarioAlvo:
 
     diversidade_por_classe: dict[str, dict[str, float | int]]
 
+    ligantes_binario: dict[str, int]
+    """Contagem do desenho binário do fallback, com conflito recalculado.
+
+    Um ligante divergente entre agonista total e parcial **não** é conflito
+    binário: as duas classes mapeiam para 'ativa'. O conflito tem de ser
+    resolvido no nível binário, não herdado do nível de quatro classes.
+    """
+
+    conflitos_binario: int
+    ligantes_com_emax_harmonizado: int
+    """Pool de T2: ligantes distintos com ao menos um Emax harmonizado.
+
+    Conformal de regressão calibra no conjunto inteiro, não por classe, então a
+    exigência do fallback T2 é de total.
+    """
+
     def classe_minoritaria(self) -> tuple[str, int]:
         presentes = {
             classe.value: self.ligantes_por_classe.get(classe.value, 0)
             for classe in CLASSES_DO_GATE
+        }
+        nome = min(presentes, key=lambda k: presentes[k])
+        return nome, presentes[nome]
+
+    def classe_minoritaria_binaria(self) -> tuple[str, int]:
+        presentes = {
+            rotulo: self.ligantes_binario.get(rotulo, 0) for rotulo in ("ativa", "nao_ativa")
         }
         nome = min(presentes, key=lambda k: presentes[k])
         return nome, presentes[nome]
@@ -237,6 +274,8 @@ def inventariar_alvo(
     classes_elegivel: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     classes_com_pendentes: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     identidades: dict[str, IdentidadeQuimica] = {}
+    classes_binario: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    pool_t2: set[str] = set()
     artigos_elegiveis: set[str] = set()
     sem_canonizacao = 0
 
@@ -258,11 +297,15 @@ def inventariar_alvo(
 
         classes_com_pendentes[chave][classe].add(documento)
         if registro.camada is Camada.ELEGIVEL:
+            pool_t2.add(chave)
+            if rotulo_binario := BINARIO.get(classe):
+                classes_binario[chave][rotulo_binario].add(documento)
             classes_elegivel[chave][classe].add(documento)
             if registro.document_chembl_id:
                 artigos_elegiveis.add(registro.document_chembl_id)
 
     por_classe_elegivel, conflitos = _resolver_classes_sem_conflito(dict(classes_elegivel))
+    por_classe_binario, conflitos_bin = _resolver_classes_sem_conflito(dict(classes_binario))
     por_classe_pendentes, _ = _resolver_classes_sem_conflito(dict(classes_com_pendentes))
 
     ligantes_por_classe = {
@@ -306,6 +349,12 @@ def inventariar_alvo(
         conflitos_entre_artigos=sum(1 for c in conflitos if c.entre_artigos),
         conflitos=[c.as_dict() for c in conflitos[:LIMITE_CONFLITOS_LISTADOS]],
         diversidade_por_classe=diversidade,
+        ligantes_binario={
+            rotulo: len(por_classe_binario.get(rotulo, set()))
+            for rotulo in ("ativa", "nao_ativa")
+        },
+        conflitos_binario=len(conflitos_bin),
+        ligantes_com_emax_harmonizado=len(pool_t2),
     )
 
 
@@ -379,11 +428,68 @@ def decidir_gate(alvos: list[InventarioAlvo], limiares: Limiares) -> tuple[str, 
     justificativa.extend(falhas)
     justificativa.append(
         "Saída 1 da §10.3: estender ao conjunto de transferência aminérgico e recontar. "
-        "Se a extensão não resolver, saída 2: reduzir T1 a problema binário (ativa / não "
-        "ativa) e tratar eficácia por regressão contínua em T2. Se nenhuma das duas "
-        "resolver, saída 3: o projeto não segue na forma atual."
+        "Esta execução cobriu apenas os alvos registrados, então a saída 1 ainda não foi "
+        "exercida."
     )
+    justificativa.extend(_avaliar_fallbacks(alvos, limiares))
     return Veredito.ESTENDER_AO_CONJUNTO_AMINERGICO, justificativa
+
+
+def _avaliar_fallbacks(alvos: list[InventarioAlvo], limiares: Limiares) -> list[str]:
+    """Confere os fallbacks pré-registrados contra as contagens obtidas.
+
+    Existe para que a saída 2 da §10.3 seja **decidida por limiar fixado antes
+    da contagem**, e não escolhida depois de ver o número. A ordem das saídas é
+    a do documento: a extensão ao conjunto aminérgico vem primeiro, e o que
+    segue é informação para quando ela não resolver.
+    """
+    linhas: list[str] = []
+    t1_ok = True
+    t2_ok = True
+
+    for alvo in alvos:
+        rotulo, n_binario = alvo.classe_minoritaria_binaria()
+        if n_binario < limiares.fallback_t1_minimo_classe_minoritaria:
+            t1_ok = False
+            linhas.append(
+                f"{alvo.uniprot}: fallback T1 binário NÃO atendido — classe '{rotulo}' tem "
+                f"{n_binario} ligantes, abaixo do mínimo pré-registrado "
+                f"({limiares.fallback_t1_minimo_classe_minoritaria})."
+            )
+        else:
+            linhas.append(
+                f"{alvo.uniprot}: fallback T1 binário atendido — classe '{rotulo}' tem "
+                f"{n_binario} ligantes (mínimo pré-registrado: "
+                f"{limiares.fallback_t1_minimo_classe_minoritaria})."
+            )
+
+        if alvo.ligantes_com_emax_harmonizado < limiares.fallback_t2_minimo_total:
+            t2_ok = False
+            linhas.append(
+                f"{alvo.uniprot}: fallback T2 regressão NÃO atendido — "
+                f"{alvo.ligantes_com_emax_harmonizado} ligantes com Emax harmonizado, "
+                f"abaixo do mínimo pré-registrado ({limiares.fallback_t2_minimo_total})."
+            )
+        else:
+            linhas.append(
+                f"{alvo.uniprot}: fallback T2 regressão atendido — "
+                f"{alvo.ligantes_com_emax_harmonizado} ligantes com Emax harmonizado "
+                f"(mínimo pré-registrado: {limiares.fallback_t2_minimo_total})."
+            )
+
+    if t1_ok and t2_ok:
+        linhas.append(
+            "Saída 2 da §10.3 já está viável com os dados atuais: se a extensão ao "
+            "conjunto aminérgico não resolver o desenho de quatro classes, T1 binário e "
+            "T2 contínuo podem seguir sem novo registro de limiar."
+        )
+    else:
+        linhas.append(
+            "Saída 2 da §10.3 NÃO está viável com os dados atuais. Se a extensão ao "
+            "conjunto aminérgico também não resolver, resta a saída 3: o projeto não "
+            "segue na forma atual."
+        )
+    return linhas
 
 
 def montar_resultado(

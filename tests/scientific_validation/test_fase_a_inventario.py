@@ -28,6 +28,8 @@ from curation.pipeline.inventario import (
     inventariar_alvo,
 )
 from curation.pipeline.limiares import LimiarNaoRegistrado, carregar_limiares
+from curation.pipeline.poder import poder_implicado
+from tests.conftest import escrever_registro
 
 pytestmark = pytest.mark.scientific
 
@@ -428,43 +430,7 @@ class TestInventario:
 class TestGate:
     """O gate é mecânico: o limiar foi fixado antes, a função só compara."""
 
-    def _limiares(
-        self,
-        minoritaria: int,
-        total: int,
-        artigos: int,
-        tmp_path,
-        esqueletos: int = 1,
-        fracao: float = 1.0,
-    ):
-        caminho = tmp_path / "limiares.toml"
-        caminho.write_text(
-            f"""
-[gate]
-minimo_classe_minoritaria = {minoritaria}
-minimo_total_por_alvo = {total}
-minimo_artigos_distintos = {artigos}
-minimo_esqueletos_classe_minoritaria = {esqueletos}
-maxima_fracao_por_esqueleto = {fracao}
-
-[registro]
-fixado_em = "2026-11-29"
-fixado_por = "Rafael Rocco Fuso"
-justificativa = "teste"
-
-[alvos]
-primario = "P07550"
-secundario = "P08588"
-
-[harmonizacao]
-agonista_referencia = "isoprenaline"
-agonista_referencia_sinonimos = ["isoproterenol"]
-""",
-            encoding="utf-8",
-        )
-        return carregar_limiares(caminho)
-
-    def test_segue_quando_os_tres_limiares_sao_atingidos(self, tmp_path) -> None:
+    def test_segue_quando_os_tres_limiares_sao_atingidos(self, limiares_de) -> None:
         inventario = _inventario_sintetico(
             {
                 "full_agonist": 40,
@@ -473,11 +439,11 @@ agonista_referencia_sinonimos = ["isoproterenol"]
                 "inverse_agonist": 20,
             }
         )
-        limiares = self._limiares(15, 50, 3, tmp_path)
+        limiares = limiares_de()
         veredito, _ = decidir_gate([inventario], limiares)
         assert veredito == Veredito.SEGUE
 
-    def test_classe_minoritaria_insuficiente_nao_passa(self, tmp_path) -> None:
+    def test_classe_minoritaria_insuficiente_nao_passa(self, limiares_de) -> None:
         inventario = _inventario_sintetico(
             {
                 "full_agonist": 40,
@@ -486,18 +452,18 @@ agonista_referencia_sinonimos = ["isoproterenol"]
                 "inverse_agonist": 4,
             }
         )
-        limiares = self._limiares(15, 50, 3, tmp_path)
+        limiares = limiares_de()
         veredito, justificativa = decidir_gate([inventario], limiares)
 
         assert veredito == Veredito.ESTENDER_AO_CONJUNTO_AMINERGICO
         assert any("inverse_agonist" in linha for linha in justificativa)
 
     def test_justificativa_nomeia_as_tres_saidas_inclusive_a_de_parada(
-        self, tmp_path
+        self, limiares_de
     ) -> None:
         """A terceira saída precisa estar escrita para ser possível (§10.3)."""
         inventario = _inventario_sintetico({"full_agonist": 2})
-        limiares = self._limiares(15, 50, 3, tmp_path)
+        limiares = limiares_de()
         _, justificativa = decidir_gate([inventario], limiares)
 
         texto = " ".join(justificativa)
@@ -505,7 +471,7 @@ agonista_referencia_sinonimos = ["isoproterenol"]
         assert "binário" in texto
         assert "aminérgico" in texto
 
-    def test_poucos_artigos_inviabilizam_split_temporal(self, tmp_path) -> None:
+    def test_poucos_artigos_inviabilizam_split_temporal(self, limiares_de) -> None:
         inventario = _inventario_sintetico(
             {
                 "full_agonist": 40,
@@ -515,7 +481,7 @@ agonista_referencia_sinonimos = ["isoproterenol"]
             },
             artigos=2,
         )
-        limiares = self._limiares(15, 50, 10, tmp_path)
+        limiares = limiares_de(artigos=10)
         _, justificativa = decidir_gate([inventario], limiares)
         assert any("artigos distintos" in linha for linha in justificativa)
 
@@ -524,14 +490,11 @@ class TestRecusaSemLimiarRegistrado:
     """O inventário não roda antes de o limiar ser fixado (§10.3)."""
 
     def test_limiar_ausente_recusa_execucao(self, tmp_path) -> None:
-        caminho = tmp_path / "limiares.toml"
-        caminho.write_text(
-            """
-[gate]
-# minimo_classe_minoritaria = 15
-""",
-            encoding="utf-8",
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            "minimo_classe_minoritaria = 15", "# minimo_classe_minoritaria = 15", 1
         )
+        caminho.write_text(texto, encoding="utf-8")
         with pytest.raises(LimiarNaoRegistrado, match="minimo_classe_minoritaria"):
             carregar_limiares(caminho)
 
@@ -541,34 +504,32 @@ class TestRecusaSemLimiarRegistrado:
         with pytest.raises(LimiarNaoRegistrado, match="malformado"):
             carregar_limiares(caminho)
 
-    def test_arquivo_de_limiares_do_projeto_esta_sem_registro(self) -> None:
-        """Garante que o repositório não é entregue com limiar já preenchido.
+    def test_registro_do_projeto_carrega_e_e_coerente(self) -> None:
+        """O registro foi assinado pelo responsável científico em 29/11/2026.
 
-        Preencher o limiar é decisão do responsável científico, tomada antes da
-        contagem e registrada com assinatura. Um valor plausível deixado no
-        repositório seria exatamente o atalho que o gate existe para impedir.
+        Este teste deixou de guardar 'o repositório não vem pré-preenchido' —
+        premissa que mudou quando o limiar foi deliberadamente fixado — e passa
+        a guardar a coerência interna do que foi registrado.
         """
-        with pytest.raises(LimiarNaoRegistrado):
-            carregar_limiares("experiments/PHARMAGEN-001/fase_a_limiares.toml")
+        limiares = carregar_limiares("experiments/PHARMAGEN-001/fase_a_limiares.toml")
+
+        assert limiares.fixado_por == "Rafael Rocco Fuso"
+        # 340 x 0,20 = 68, que e a exigencia de onde o 340 saiu.
+        assert (
+            limiares.validacao.calibracao_implicada(limiares.minimo_classe_minoritaria) == 68
+        )
+        assert limiares.dominio.aplicacao_do_teto == "por_classe"
+        assert limiares.dominio.tetos == {
+            "otimizacao_de_lead": 0.10,
+            "descoberta": 0.30,
+        }
 
     def test_registro_sem_assinatura_recusa_execucao(self, tmp_path) -> None:
-        caminho = tmp_path / "limiares.toml"
-        caminho.write_text(
-            """
-[gate]
-minimo_classe_minoritaria = 15
-minimo_total_por_alvo = 50
-minimo_artigos_distintos = 5
-minimo_esqueletos_classe_minoritaria = 5
-maxima_fracao_por_esqueleto = 0.2
-
-[registro]
-fixado_em = ""
-fixado_por = ""
-justificativa = ""
-""",
-            encoding="utf-8",
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            'fixado_em = "2026-11-29"', 'fixado_em = ""'
         )
+        caminho.write_text(texto, encoding="utf-8")
         with pytest.raises(LimiarNaoRegistrado, match="fixado_em"):
             carregar_limiares(caminho)
 
@@ -729,7 +690,7 @@ class TestDiversidadeEsqueleto:
         assert div["fracao_maior_esqueleto"] == 1.0
 
     def test_gate_reprova_contagem_suficiente_com_esqueleto_concentrado(
-        self, tmp_path
+        self, limiares_de
     ) -> None:
         """O ponto inteiro do criterio: 40 ligantes num esqueleto nao passam."""
         inventario = _inventario_sintetico(
@@ -741,7 +702,7 @@ class TestDiversidadeEsqueleto:
             },
             n_esqueletos=1,
         )
-        limiares = TestGate()._limiares(15, 50, 3, tmp_path, esqueletos=5, fracao=0.2)
+        limiares = limiares_de(esqueletos=5, fracao_esqueleto=0.2)
         veredito, justificativa = decidir_gate([inventario], limiares)
 
         assert veredito == Veredito.ESTENDER_AO_CONJUNTO_AMINERGICO
@@ -749,7 +710,7 @@ class TestDiversidadeEsqueleto:
         assert "esqueletos de Bemis–Murcko distintos" in texto
         assert "concentra" in texto
 
-    def test_gate_aprova_quando_ha_diversidade(self, tmp_path) -> None:
+    def test_gate_aprova_quando_ha_diversidade(self, limiares_de) -> None:
         inventario = _inventario_sintetico(
             {
                 "full_agonist": 40,
@@ -759,7 +720,7 @@ class TestDiversidadeEsqueleto:
             },
             n_esqueletos=6,
         )
-        limiares = TestGate()._limiares(15, 50, 3, tmp_path, esqueletos=5, fracao=0.25)
+        limiares = limiares_de(esqueletos=5, fracao_esqueleto=0.25)
         veredito, _ = decidir_gate([inventario], limiares)
         assert veredito == Veredito.SEGUE
 
@@ -767,7 +728,7 @@ class TestDiversidadeEsqueleto:
 class TestFalhaFechadaSemCanonizacao:
     """Sem RDKit o gate nao emite veredito de seguir."""
 
-    def test_gate_devolve_nao_verificavel(self, tmp_path, monkeypatch) -> None:
+    def test_gate_devolve_nao_verificavel(self, limiares_de, monkeypatch) -> None:
         monkeypatch.setattr(modulo_inventario, "RDKIT_DISPONIVEL", False)
         inventario = _inventario_sintetico(
             {
@@ -779,9 +740,279 @@ class TestFalhaFechadaSemCanonizacao:
         )
         assert inventario.canonizacao_disponivel is False
 
-        limiares = TestGate()._limiares(1, 1, 1, tmp_path, esqueletos=1, fracao=1.0)
+        limiares = limiares_de(minoritaria=1, total=1, artigos=1)
         veredito, justificativa = decidir_gate([inventario], limiares)
 
         assert veredito == Veredito.NAO_VERIFICAVEL
         texto = " ".join(justificativa)
         assert "inflada" in texto
+
+
+# ------------------- registro do desenho, fallbacks e corte de dominio
+
+
+class TestDesenhoRegistrado:
+    """O split entra no registro porque o limiar de 340 depende dele."""
+
+    def test_split_precisa_somar_um(self, tmp_path) -> None:
+        caminho = escrever_registro(tmp_path / "l.toml", fracao_teste=0.30)
+        with pytest.raises(LimiarNaoRegistrado, match="somar 1"):
+            carregar_limiares(caminho)
+
+    def test_split_registrado_fica_acessivel(self, limiares_de) -> None:
+        limiares = limiares_de()
+        assert limiares.validacao.fracao_calibracao == 0.20
+        assert limiares.validacao.dobras == 5
+
+    def test_calibracao_implicada_pelo_limiar(self, limiares_de) -> None:
+        """340 x 0,20 = 68 observacoes de calibracao por classe."""
+        limiares = limiares_de(minoritaria=340)
+        assert limiares.validacao.calibracao_implicada(limiares.minimo_classe_minoritaria) == 68
+
+    def test_esqueletos_abaixo_do_numero_de_dobras_e_recusado(self, tmp_path) -> None:
+        caminho = escrever_registro(tmp_path / "l.toml", dobras=5, esqueletos=3)
+        with pytest.raises(LimiarNaoRegistrado, match="menor que"):
+            carregar_limiares(caminho)
+
+
+class TestTetosDeForaDeDominio:
+    """Dois tetos, por classe, so sobre fora-de-dominio (§5.3)."""
+
+    @pytest.mark.parametrize(
+        ("campo", "valor"),
+        [
+            ("teto_fora_de_dominio_otimizacao", "0.1"),
+            ("teto_fora_de_dominio_descoberta", "0.3"),
+        ],
+    )
+    def test_cada_teto_e_obrigatorio(self, campo, valor, tmp_path) -> None:
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            f"{campo} = {valor}", f"# {campo} ="
+        )
+        caminho.write_text(texto, encoding="utf-8")
+        with pytest.raises(LimiarNaoRegistrado, match="degenerado"):
+            carregar_limiares(caminho)
+
+    def test_os_dois_tetos_ficam_acessiveis_por_caso_de_uso(self, limiares_de) -> None:
+        tetos = limiares_de().dominio.tetos
+        assert tetos["otimizacao_de_lead"] == 0.10
+        assert tetos["descoberta"] == 0.30
+
+    def test_teto_agregado_e_recusado(self, tmp_path) -> None:
+        """Teto agregado esconderia abstencao alta na classe minoritaria."""
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            'aplicacao_do_teto = "por_classe"', 'aplicacao_do_teto = "agregado"'
+        )
+        caminho.write_text(texto, encoding="utf-8")
+        with pytest.raises(LimiarNaoRegistrado, match="classe minoritária"):
+            carregar_limiares(caminho)
+
+    def test_corte_compartilhado_entre_ablations_e_recusado(self, tmp_path) -> None:
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            "corte_por_configuracao_de_ablation = true",
+            "corte_por_configuracao_de_ablation = false",
+        )
+        caminho.write_text(texto, encoding="utf-8")
+        with pytest.raises(LimiarNaoRegistrado, match="comparação justa"):
+            carregar_limiares(caminho)
+
+    def test_indisponibilidade_total_precisa_ser_reportada(self, tmp_path) -> None:
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            "reportar_indisponibilidade_total = true",
+            "reportar_indisponibilidade_total = false",
+        )
+        caminho.write_text(texto, encoding="utf-8")
+        with pytest.raises(LimiarNaoRegistrado, match="inconclusivo"):
+            carregar_limiares(caminho)
+
+    def test_descoberta_e_mais_permissiva_que_otimizacao(self) -> None:
+        """Os dois casos de uso tem cobertura de dominio diferente por natureza."""
+        limiares = carregar_limiares("experiments/PHARMAGEN-001/fase_a_limiares.toml")
+        tetos = limiares.dominio.tetos
+        assert tetos["descoberta"] > tetos["otimizacao_de_lead"]
+
+
+class TestPoderImplicadoPelosTetos:
+    """O teto nao e livre: ele reduz o estimador do critério de sucesso."""
+
+    def test_reproduz_a_faixa_que_fundamentou_a_decisao(self) -> None:
+        esperado = {
+            0.10: ("utilizavel", 61),
+            0.20: ("utilizavel", 54),
+            0.30: ("limitrofe", 48),
+            0.60: ("inconclusiva", 27),
+        }
+        for teto, (classificacao, n_efetivo) in esperado.items():
+            poder = poder_implicado(minimo_por_classe=340, fracao_teste=0.20, teto=teto)
+            assert poder.n_efetivo == n_efetivo
+            assert poder.classificacao == classificacao
+
+    def test_tetos_registrados_batem_com_o_que_o_protocolo_afirma(self, limiares_de) -> None:
+        """O protocolo diz: otimizacao 'utilizavel', descoberta 'limitrofe'."""
+        limiares = limiares_de(minoritaria=340)
+        otimizacao = poder_implicado(
+            minimo_por_classe=340,
+            fracao_teste=limiares.validacao.fracao_teste,
+            teto=limiares.dominio.teto_fora_de_dominio_otimizacao,
+        )
+        descoberta = poder_implicado(
+            minimo_por_classe=340,
+            fracao_teste=limiares.validacao.fracao_teste,
+            teto=limiares.dominio.teto_fora_de_dominio_descoberta,
+        )
+        assert otimizacao.classificacao == "utilizavel"
+        assert descoberta.classificacao == "limitrofe"
+        assert descoberta.n_efetivo == 48
+
+    def test_disponibilidade_e_o_complemento_do_teto(self) -> None:
+        poder = poder_implicado(minimo_por_classe=340, fracao_teste=0.20, teto=0.30)
+        assert poder.disponibilidade_minima == pytest.approx(0.70)
+
+
+class TestRegraDeRamificacao:
+    """A escolha entre Fibonacci e bissecao fica fixada antes de ver a curva."""
+
+    @pytest.mark.parametrize("ramo_faltante", ["unimodal", "monotona"])
+    def test_regra_precisa_cobrir_os_dois_ramos(self, ramo_faltante, tmp_path) -> None:
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            'regra_ramificacao = "unimodal:fibonacci;monotona:bisseccao_no_teto_de_abstencao"',
+            f'regra_ramificacao = "apenas_{"monotona" if ramo_faltante == "unimodal" else "unimodal"}"',
+        )
+        caminho.write_text(texto, encoding="utf-8")
+        with pytest.raises(LimiarNaoRegistrado, match="ramo"):
+            carregar_limiares(caminho)
+
+    def test_corte_estimado_no_teste_e_recusado(self, tmp_path) -> None:
+        """Estimar o corte no teste e sobreajuste silencioso (§5.1, item 5)."""
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            'estimado_em = "calibracao"', 'estimado_em = "teste"'
+        )
+        caminho.write_text(texto, encoding="utf-8")
+        with pytest.raises(LimiarNaoRegistrado, match="sobreajuste"):
+            carregar_limiares(caminho)
+
+    def test_corte_nao_congelado_e_recusado(self, tmp_path) -> None:
+        caminho = escrever_registro(tmp_path / "l.toml")
+        texto = caminho.read_text(encoding="utf-8").replace(
+            "congelado_antes_do_teste = true", "congelado_antes_do_teste = false"
+        )
+        caminho.write_text(texto, encoding="utf-8")
+        with pytest.raises(LimiarNaoRegistrado, match="congelado"):
+            carregar_limiares(caminho)
+
+    def test_orcamento_de_avaliacoes_soma_catorze(self, limiares_de) -> None:
+        assert limiares_de().dominio.avaliacoes_totais == 14
+
+
+class TestFallbacksPreRegistrados:
+    """A saida 2 da §10.3 e decidida por limiar fixado antes da contagem."""
+
+    def _inventario(self, n_por_classe: dict[str, int]):
+        return _inventario_sintetico(n_por_classe, n_esqueletos=6)
+
+    def test_binario_reaproveita_antagonista_de_subtipo_indeterminado(self) -> None:
+        """No binario, 'sem eficacia propria' e resposta valida (§2.3)."""
+        registros = []
+        for i, (chembl, valor) in enumerate([("CHEMBL_A", "95"), ("CHEMBL_B", "1")]):
+            doc, ensaio = f"CHEMBL_DOC{i}", f"CHEMBL_A{i}"
+            descricao = "Agonist activity at human beta-2 adrenoceptor in HEK293 by cAMP"
+            registros += [
+                atividade(
+                    molecule_chembl_id=REFERENCIA,
+                    canonical_smiles=SMILES_BASE,
+                    standard_value="100",
+                    document_chembl_id=doc,
+                    assay_chembl_id=ensaio,
+                    assay_description=descricao,
+                ),
+                atividade(
+                    molecule_chembl_id=chembl,
+                    canonical_smiles=smiles_distinto(i),
+                    standard_value=valor,
+                    document_chembl_id=doc,
+                    assay_chembl_id=ensaio,
+                    assay_description=descricao,
+                ),
+            ]
+        inv = inventariar_alvo(
+            uniprot="P07550",
+            target_chembl_ids=["CHEMBL210"],
+            atividades=registros,
+            referencia_ids={REFERENCIA},
+        )
+        # O segundo composto e antagonista de subtipo indeterminado: fora do
+        # gate de quatro classes, dentro do binario como 'nao_ativa'.
+        assert inv.ligantes_por_classe["neutral_antagonist"] == 0
+        assert inv.ligantes_binario["ativa"] == 1
+        assert inv.ligantes_binario["nao_ativa"] == 1
+
+    def test_divergencia_entre_total_e_parcial_nao_e_conflito_binario(self) -> None:
+        """Ambas mapeiam para 'ativa': o conflito e recalculado no nivel binario."""
+        composto = smiles_distinto(0)
+        registros = []
+        for i, valor in enumerate(("95", "45")):
+            doc, ensaio = f"CHEMBL_DOC{i}", f"CHEMBL_A{i}"
+            registros += [
+                atividade(
+                    molecule_chembl_id=REFERENCIA,
+                    canonical_smiles=SMILES_BASE,
+                    standard_value="100",
+                    document_chembl_id=doc,
+                    assay_chembl_id=ensaio,
+                ),
+                atividade(
+                    molecule_chembl_id="CHEMBL_X",
+                    canonical_smiles=composto,
+                    standard_value=valor,
+                    document_chembl_id=doc,
+                    assay_chembl_id=ensaio,
+                ),
+            ]
+        inv = inventariar_alvo(
+            uniprot="P07550",
+            target_chembl_ids=["CHEMBL210"],
+            atividades=registros,
+            referencia_ids={REFERENCIA},
+        )
+        assert inv.conflitos_total == 1
+        assert inv.conflitos_binario == 0
+        assert inv.ligantes_binario["ativa"] == 1
+
+    def test_pool_de_t2_conta_ligantes_com_emax_harmonizado(self) -> None:
+        inv = self._inventario({"full_agonist": 7, "partial_agonist": 5})
+        assert inv.ligantes_com_emax_harmonizado == 12
+
+    def test_veredito_reporta_fallback_atendido(self, limiares_de) -> None:
+        inv = self._inventario(
+            {"full_agonist": 40, "partial_agonist": 30, "neutral_antagonist": 25}
+        )
+        limiares = limiares_de(minoritaria=15, fallback_t1=20, fallback_t2=20)
+        veredito, justificativa = decidir_gate([inv], limiares)
+        texto = " ".join(justificativa)
+
+        assert veredito == Veredito.ESTENDER_AO_CONJUNTO_AMINERGICO
+        assert "fallback T1 binário atendido" in texto
+        assert "fallback T2 regressão atendido" in texto
+        assert "Saída 2 da §10.3 já está viável" in texto
+
+    def test_veredito_reporta_fallback_nao_atendido(self, limiares_de) -> None:
+        inv = self._inventario({"full_agonist": 6, "partial_agonist": 4})
+        limiares = limiares_de(fallback_t1=340, fallback_t2=340)
+        _, justificativa = decidir_gate([inv], limiares)
+        texto = " ".join(justificativa)
+
+        assert "fallback T1 binário NÃO atendido" in texto
+        assert "não segue na forma atual" in texto
+
+    def test_ordem_das_saidas_segue_o_documento(self, limiares_de) -> None:
+        """A extensao ao conjunto aminergico vem antes da reducao a binario."""
+        inv = self._inventario({"full_agonist": 6, "partial_agonist": 4})
+        _, justificativa = decidir_gate([inv], limiares_de())
+        texto = " ".join(justificativa)
+        assert texto.index("Saída 1") < texto.index("fallback T1")

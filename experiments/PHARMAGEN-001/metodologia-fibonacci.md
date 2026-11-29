@@ -10,9 +10,10 @@ abaixo é o resumo; as seções seguintes dão a autoridade de cada linha.
 | Uso candidato | Veredito | Autoridade |
 | --- | --- | --- |
 | Grade de amostragem progressiva (curva de aprendizado) | **Aceito** — como cronograma geométrico de razão ≈φ | Provost, Jensen & Oates (1999): eficiência assintótica de cronogramas geométricos |
-| Busca do corte de fora-de-domínio | **Aceito** — busca de Fibonacci | Kiefer (1953): otimalidade minimax para função unimodal |
+| Busca do corte de fora-de-domínio | **Aceito sob condição** — só se a curva for unimodal | Kiefer (1953): otimalidade minimax para função unimodal |
 | Valores de corte de similaridade de Tanimoto | **Rejeitado** | Jasial, Hu, Vogt & Bajorath (2016): não existem cortes de Tc universais |
 | Magnitude do limiar do gate da Fase A | **Rejeitado** | Distribuição Beta da cobertura conformal |
+| Tetos de fora-de-domínio (10% e 30%) | **Rejeitado** | Decisão de produto, informada pelo limite de poder do desenho |
 
 ---
 
@@ -165,6 +166,37 @@ plausivelmente unimodal no corte: corte baixo abstém de casos que o modelo
 acertaria, corte alto admite casos fora de domínio, e existe um ponto
 intermediário de máximo.
 
+### ε = 0,02, medido e não escolhido
+
+A janela de refinamento é a granularidade do próprio coeficiente. O Tanimoto é
+c/(a+b−c) com contagens inteiras de bits; com 28 a 39 bits ligados, típico
+desta série, o passo mínimo é da ordem de 1/50.
+
+Medido em propranolol, atenolol, metoprolol, pindolol, isoprenalina e
+salbutamol com ECFP4 de 2048 bits:
+
+| Par | Tc | União | Passo |
+| --- | ---: | ---: | ---: |
+| propranolol × atenolol | 0,440 | 50 | 0,0200 |
+| propranolol × pindolol | 0,644 | 45 | 0,0222 |
+| atenolol × metoprolol | 0,622 | 45 | 0,0222 |
+| atenolol × salbutamol | 0,167 | 60 | 0,0167 |
+| isoprenalina × salbutamol | 0,452 | 42 | 0,0238 |
+
+Passo médio 0,0196. Refinar o corte abaixo disso mede discretização de
+fingerprint, não farmacologia.
+
+Observação lateral que confirma a rejeição da seção 3: propranolol e atenolol,
+dois β-bloqueadores da mesma série, dão Tc de 0,44 com ECFP4. O limiar de 0,85
+herdado do fingerprint Daylight os chamaria de não relacionados. A dependência
+de fingerprint não é abstrata — aparece na química deste próprio projeto.
+
+### Orçamento de avaliações registrado
+
+Cinco pontos na grade grossa, para verificar a forma da curva, mais nove na
+busca de Fibonacci: **14 avaliações no total**, fixadas previamente — é a
+condição sob a qual a otimalidade foi demonstrada.
+
 ### Economia de avaliações
 
 Cada avaliação é um ciclo completo de treino, calibração conformal e avaliação
@@ -181,12 +213,50 @@ largura ε no intervalo [0,1]:
 
 A grade uniforme cresce com 1/ε; Fibonacci cresce com log(1/ε).
 
+### O objetivo precisa de restrição para existir
+
+"Maximizar acurácia entre não abstidos" é degenerado sozinho: um corte
+severíssimo abstém de quase tudo e a acurácia entre os poucos restantes vai a
+100%. O objetivo registrado é
+
+> maximizar acurácia entre não abstidos **sujeito a** taxa de abstenção ≤ teto
+
+e o teto é decisão de produto, sem valor estatisticamente derivável. Estão
+registrados dois tetos, por caso de uso e aplicados por classe: 10% para
+otimização de lead e 30% para descoberta.
+
+Nenhum dos dois sai de proporção de Fibonacci, da distribuição conformal ou de
+qualquer derivação. São escolhas de produto, informadas pelo limite de poder do
+desenho — acima de ~40% de abstenção o intervalo de confiança da acurácia entre
+não abstidos passa de ±15pp e a avaliação deixa de sustentar a afirmação. O
+limite restringe a faixa; não escolhe o ponto dentro dela.
+
+### A regra de ramificação, e a admissão que ela carrega
+
+Acurácia entre não abstidos é plausivelmente **monótona crescente** no corte:
+corte mais severo deixa casos mais fáceis. Se for monótona, o máximo está na
+borda da restrição, e **busca de Fibonacci é a ferramenta errada** — o problema
+passa a ser cruzamento de limiar monótono, para o qual bisseção é ótima.
+
+Pré-registrado antes de ver a curva:
+
+```
+unimodal  -> busca de Fibonacci (Kiefer, 1953)
+monótona  -> bisseção na fronteira que respeita o teto de abstenção
+```
+
+Isto é o que torna o pré-registro real: ele admite, por escrito e antes do
+dado, que a justificação de Fibonacci pode não sobreviver ao contato com a
+curva. A grade grossa de cinco pontos existe exatamente para decidir isso, e a
+decisão não é discricionária no momento da análise.
+
 ### Condições obrigatórias
 
-1. **Verificar unimodalidade antes de refinar.** Grade grossa de 5 pontos
-   primeiro. Se a curva for multimodal ou dominada por ruído, a garantia de
-   Kiefer não se aplica e a busca converge para ótimo local. Nesse caso o
-   protocolo reporta a grade grossa e declara o corte por ela, sem refinamento.
+1. **Verificar a forma antes de refinar.** Grade grossa de 5 pontos primeiro.
+   Se a curva for multimodal ou dominada por ruído, a garantia de Kiefer não se
+   aplica e a busca converge para ótimo local; o protocolo reporta a grade
+   grossa e declara o corte por ela, sem refinamento. Se for monótona, aplica-se
+   a bisseção acima.
 2. **Número de avaliações fixado previamente**, porque é a condição sob a qual
    a otimalidade foi demonstrada.
 3. **A busca roda apenas no conjunto de calibração.** O corte é fixado antes de
