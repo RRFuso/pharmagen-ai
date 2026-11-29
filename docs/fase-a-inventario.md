@@ -48,8 +48,47 @@ A terceira saída precisa estar escrita para ser possível. Um projeto sem crit�
 - **Parecer de licença.** ChEMBL é CC-BY-SA 3.0; o share-alike incide sobre a base curada derivada e afeta diretamente a oferta Enterprise (§14.1). O parecer precede a promessa comercial, não a sucede.
 - **Escopo reescrito** à luz da contagem.
 
-## Por que isto não é código ainda
+## Como rodar
 
-Um script que raspa o ChEMBL e conta linhas é fácil de escrever e fácil de escrever errado. A contagem só vale se os critérios de elegibilidade e o limiar estiverem fixados antes, e se a harmonização de Emax contra agonista de referência (§5.1) estiver definida — senão o que se conta não é rótulo funcional comparável, é número.
+O inventário está implementado em `curation/pipeline/`. Ele **se recusa a rodar** enquanto o limiar não estiver registrado:
 
-Quando essas decisões estiverem registradas, o script de inventário entra em `curation/pipeline/`.
+```bash
+# 1. Descomente e preencha os três limiares em
+#    experiments/PHARMAGEN-001/fase_a_limiares.toml, assine o bloco [registro]
+# 2. Faça commit desse arquivo
+git add experiments/PHARMAGEN-001/fase_a_limiares.toml
+git commit -m "Fixa limiares da Fase A"
+
+# 3. Rode
+make fase-a
+```
+
+Saída: `experiments/PHARMAGEN-001/relatorios/fase-a-inventario.md` e o `.json` correspondente.
+
+Códigos de saída: `0` o gate passou, `1` não passou, `2` limiar não registrado.
+
+O relatório grava o commit git do arquivo de limiares e a data, de modo que a ordem "limiar antes da contagem" fique **auditável** e não apenas afirmada. Arquivo não comprometido ou com alteração pendente gera aviso explícito no relatório.
+
+## Três camadas, não duas
+
+O documento diz que registro sem espécie, sistema de expressão ou tipo de ensaio não treina (§9.4). Na prática, o ChEMBL fornece espécie e tipo de ensaio como campos estruturados, mas o sistema de expressão aparece — quando aparece — no texto livre da descrição do ensaio.
+
+Extrair sistema de expressão por expressão regular é heurística, não curadoria. O inventário classifica cada registro em três camadas:
+
+| Camada | Significado | Conta para o gate |
+| --- | --- | --- |
+| `elegivel` | Campos obrigatórios presentes como dado estruturado | **sim** |
+| `pendente_curadoria` | Campo inferível do texto livre, aguardando juízo humano | não |
+| `inelegivel` | Campo obrigatório ausente, sem sinal no texto | não |
+
+O número da primeira camada decide o gate. O da segunda estima quanto trabalho de curadoria humana compraria quantos rótulos — informação de que o planejamento precisa, mas que não pode ser contada como rótulo hoje.
+
+## O que o inventário descarta, e por quê
+
+A harmonização de Emax exige a referência medida no mesmo artigo **e** no mesmo ensaio (§5.1, item 1). Registros sem essa referência não produzem rótulo harmonizado, e o relatório conta os descartes por motivo em vez de preenchê-los com conversão plausível.
+
+Antagonistas sem sistema de atividade constitutiva mensurável aparecem como `antagonist_subtype_undetermined` e **ficam fora do gate**: sem esse dado não há como distinguir antagonismo neutro de agonismo inverso (§2.3). O tamanho desse grupo é, por si, um resultado — mede quanto do dado publicado não permite a distinção que o produto promete fazer.
+
+## Faixas de corte usadas na contagem
+
+As faixas que estratificam esta contagem são **provisórias** e estão em `curation/pipeline/elegibilidade.py`, impressas em todo relatório. Os limiares definitivos de classificação são fixados na Fase B e registrados no protocolo, antes do treino (§5.1, item 5). Contagem e classificação final são decisões separadas, e misturá-las é o atalho que a §5.1 descreve.

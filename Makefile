@@ -23,6 +23,9 @@ fmt:  ## Formata e corrige o que for automático
 	.venv/bin/python -m ruff check --fix .
 	.venv/bin/python -m ruff format .
 
+fase-a:  ## Inventário da Fase A (exige rede e limiar registrado e comprometido)
+	.venv/bin/python -m curation.pipeline.fase_a
+
 migrate:  ## Aplica migrações
 	.venv/bin/python -m alembic -c backend/alembic.ini upgrade head
 

@@ -1,0 +1,59 @@
+# Limiares da Fase A — registrar ANTES de contar
+#
+# Esta ordem é o que torna o gate honesto (§10.3, Apêndice B item 4). Limiar
+# escolhido depois de ver a contagem é limiar ajustado ao resultado.
+#
+# O script de inventário SE RECUSA A RODAR enquanto os limiares estiverem
+# comentados, e registra no relatório o commit git deste arquivo, com data, para
+# que a ordem seja auditável e não apenas afirmada.
+#
+# Como preencher:
+#   1. Decida o número mínimo de ligantes elegíveis na classe funcional
+#      minoritária que torna possível validação com separação por scaffold.
+#   2. Descomente a linha, preencha o número, assine o bloco [registro], e faça
+#      commit DESTE arquivo.
+#   3. Só então rode:  make fase-a
+#
+# TOML não tem valor nulo. "Não registrado" é representado por linha comentada,
+# o que é deliberado: descomentar é um ato explícito, com diff visível.
+#
+# Para escolher o número: a validação precisa de treino, calibração conformal
+# em conjunto separado e teste, nos três splits da §10.5. Um scaffold split
+# sobre uma classe com poucas dezenas de compostos produz dobras em que a
+# classe minoritária desaparece do teste. O limiar é uma decisão
+# farmacológica e estatística, não um arredondamento — e é o tipo de decisão
+# que a Fase B manda submeter a revisor externo.
+
+[gate]
+# Número mínimo de ligantes elegíveis na classe funcional minoritária, por alvo.
+# minimo_classe_minoritaria = 0
+
+# Número mínimo de ligantes elegíveis no total, por alvo.
+# minimo_total_por_alvo = 0
+
+# Número mínimo de artigos distintos contribuindo rótulos funcionais, por alvo.
+# Rótulos concentrados num só artigo não sustentam split temporal (§10.5).
+# minimo_artigos_distintos = 0
+
+[registro]
+fixado_em = ""          # AAAA-MM-DD
+fixado_por = ""         # nome de quem decide
+justificativa = ""      # por que este número, em uma ou duas frases
+
+[alvos]
+# Alvos do protocolo PHARMAGEN-001 (§10.2). UniProt como identidade primária:
+# o mapeamento para ChEMBL é resolvido pelo script e registrado no relatório.
+primario = "P07550"     # ADRB2 humano
+secundario = "P08588"   # ADRB1 humano
+
+[harmonizacao]
+# Agonista de referência por alvo, para normalização de Emax (§5.1, item 1).
+# Para os receptores beta-adrenérgicos, isoprenalina.
+agonista_referencia = "isoprenaline"
+
+# Sinônimos aceitos ao procurar a referência na descrição do ensaio.
+agonista_referencia_sinonimos = ["isoproterenol", "isoprenaline", "isopropylnoradrenaline"]
+
+# Normalização só é válida dentro do mesmo artigo E do mesmo ensaio (§5.1).
+# Não há opção para relaxar isto: cruzar fontes faz o modelo aprender o
+# laboratório, não a farmacologia.

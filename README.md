@@ -20,6 +20,7 @@ Implementação do Documento Mestre v2.0 (28/11/2026).
 | Chave de cache por hash de execução (§8.3) | `backend/app/core/provenance.py` |
 | Regras farmacológicas invioláveis como código testável | `backend/app/core/pharmacology_rules.py` |
 | Ambientes reproduzíveis | `docker-compose.yml`, `infrastructure/docker/` |
+| Inventário da Fase A, com gate que recusa rodar sem limiar registrado | `curation/pipeline/`, `make fase-a` |
 
 ## O que este repositório **não** faz
 
@@ -43,7 +44,16 @@ Esta fundação é deliberadamente neutra quanto ao resultado da Fase A. Se o in
 2. Reduzir T1 a problema binário e tratar eficácia por regressão contínua (T2).
 3. Se nenhuma das duas resolver, o projeto não segue na forma atual.
 
-Nada do que está neste repositório presume que a hipótese central é verdadeira. Ver `docs/fase-a-inventario.md`.
+Nada do que está neste repositório presume que a hipótese central é verdadeira.
+
+O inventário está implementado e **se recusa a rodar** enquanto o limiar mínimo por classe funcional não estiver registrado, assinado e comprometido no git — e grava no relatório o commit desse arquivo, para que a ordem "limiar antes da contagem" seja auditável:
+
+```bash
+# descomente e preencha experiments/PHARMAGEN-001/fase_a_limiares.toml, assine, commite
+make fase-a
+```
+
+Ver `docs/fase-a-inventario.md`.
 
 ---
 
@@ -131,7 +141,9 @@ pharmagen-ai/
 │   ├── pharmacology/      # T1–T4, conformal, domínio (Fase D)
 │   ├── experimental/      # ingestão e comparação (Fase 1)
 │   └── knowledge/
-├── curation/              # pipeline e regras de harmonização (Fase 1)
+├── curation/
+│   ├── pipeline/          # inventário da Fase A, cliente ChEMBL, harmonização
+│   └── rules/             # regras de harmonização versionadas (Fase 1)
 ├── workflows/             # orquestração por domínio
 ├── datasets/              # versionados, com procedência de licença
 ├── experiments/PHARMAGEN-001/   # protocolo pré-registrado
