@@ -55,6 +55,8 @@ class Limiares:
     minimo_classe_minoritaria: int
     minimo_total_por_alvo: int
     minimo_artigos_distintos: int
+    minimo_esqueletos_classe_minoritaria: int
+    maxima_fracao_por_esqueleto: float
     fixado_em: str
     fixado_por: str
     justificativa: str
@@ -70,6 +72,8 @@ class Limiares:
             "minimo_classe_minoritaria": self.minimo_classe_minoritaria,
             "minimo_total_por_alvo": self.minimo_total_por_alvo,
             "minimo_artigos_distintos": self.minimo_artigos_distintos,
+            "minimo_esqueletos_classe_minoritaria": self.minimo_esqueletos_classe_minoritaria,
+            "maxima_fracao_por_esqueleto": self.maxima_fracao_por_esqueleto,
             "fixado_em": self.fixado_em,
             "fixado_por": self.fixado_por,
             "justificativa": self.justificativa,
@@ -118,6 +122,20 @@ def _exigir_inteiro_positivo(valor: Any, campo: str) -> int:
     return valor
 
 
+def _exigir_fracao(valor: Any, campo: str) -> float:
+    if valor is None:
+        raise LimiarNaoRegistrado(
+            f"'{campo}' não está registrado. Fixe o limiar, assine e faça commit do "
+            "arquivo de limiares antes de contar — essa ordem é o que torna o gate "
+            "honesto (§10.3). O inventário não roda sem isso."
+        )
+    if isinstance(valor, bool) or not isinstance(valor, int | float):
+        raise LimiarNaoRegistrado(f"'{campo}' deve ser número entre 0 e 1; recebido: {valor!r}")
+    if not 0 < float(valor) <= 1:
+        raise LimiarNaoRegistrado(f"'{campo}' deve estar em (0, 1]; recebido: {valor!r}")
+    return float(valor)
+
+
 def _exigir_texto(valor: Any, campo: str) -> str:
     texto = (valor or "").strip() if isinstance(valor, str) else ""
     if not texto:
@@ -158,6 +176,13 @@ def carregar_limiares(caminho: str | Path) -> Limiares:
         ),
         minimo_artigos_distintos=_exigir_inteiro_positivo(
             gate.get("minimo_artigos_distintos"), "gate.minimo_artigos_distintos"
+        ),
+        minimo_esqueletos_classe_minoritaria=_exigir_inteiro_positivo(
+            gate.get("minimo_esqueletos_classe_minoritaria"),
+            "gate.minimo_esqueletos_classe_minoritaria",
+        ),
+        maxima_fracao_por_esqueleto=_exigir_fracao(
+            gate.get("maxima_fracao_por_esqueleto"), "gate.maxima_fracao_por_esqueleto"
         ),
         fixado_em=_exigir_texto(registro.get("fixado_em"), "registro.fixado_em"),
         fixado_por=_exigir_texto(registro.get("fixado_por"), "registro.fixado_por"),

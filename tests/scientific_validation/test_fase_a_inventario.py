@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from backend.app.core.pharmacology_rules import FunctionalClass
+from curation.pipeline import inventario as modulo_inventario
 from curation.pipeline.elegibilidade import (
     Camada,
     auditar_registro,
@@ -21,12 +22,36 @@ from curation.pipeline.elegibilidade import (
     tem_atividade_basal_mensuravel,
 )
 from curation.pipeline.harmonizacao import MotivoDescarte, harmonizar
-from curation.pipeline.inventario import Veredito, decidir_gate, inventariar_alvo
+from curation.pipeline.inventario import (
+    Veredito,
+    decidir_gate,
+    inventariar_alvo,
+)
 from curation.pipeline.limiares import LimiarNaoRegistrado, carregar_limiares
 
 pytestmark = pytest.mark.scientific
 
 REFERENCIA = "CHEMBL1189"
+
+#: Aneis distintos para controlar diversidade de esqueleto nas fixtures.
+ANEIS = (
+    "c1ccccc1",
+    "c1ccc2ccccc2c1",
+    "c1ccncc1",
+    "c1ccc2[nH]ccc2c1",
+    "c1ccsc1",
+    "c1ccc2occc2c1",
+)
+
+SMILES_SAL = "CC(C)NCC(O)c1ccc(O)c(O)c1.Cl"
+SMILES_BASE = "CC(C)NCC(O)c1ccc(O)c(O)c1"
+SMILES_R = "CC(C)NC[C@H](O)c1ccc(O)c(O)c1"
+SMILES_S = "CC(C)NC[C@@H](O)c1ccc(O)c(O)c1"
+
+
+def smiles_distinto(indice: int, anel: int = 0) -> str:
+    """Molécula única, com esqueleto de Bemis-Murcko escolhido pelo chamador."""
+    return "C" * (indice + 1) + "NCC(O)CO" + ANEIS[anel % len(ANEIS)]
 
 
 def atividade(**kwargs: Any) -> dict[str, Any]:
@@ -276,10 +301,19 @@ class TestHarmonizacao:
 # ------------------------------------------------------------- inventário e gate
 
 
-def _inventario_sintetico(n_por_classe: dict[str, int], artigos: int = 5):
-    """Monta um inventário a partir de contagens desejadas, via dados completos."""
+def _inventario_sintetico(
+    n_por_classe: dict[str, int],
+    artigos: int = 5,
+    n_esqueletos: int = 6,
+    camada_pendente: bool = False,
+):
+    """Monta um inventário a partir de contagens desejadas, com dados completos.
+
+    `n_esqueletos` controla a diversidade de esqueleto: com 1, toda a classe
+    compartilha um único esqueleto de Bemis-Murcko.
+    """
     registros: list[dict[str, Any]] = []
-    molecula = 0
+    contador = 0
 
     perfis = {
         "full_agonist": ("95", False),
@@ -298,25 +332,30 @@ def _inventario_sintetico(n_por_classe: dict[str, int], artigos: int = 5):
                 if basal
                 else "Agonist activity at human beta-2 adrenoceptor in HEK293 cells by cAMP"
             )
+            extra = {"assay_cell_type": None} if camada_pendente else {}
             registros.append(
                 atividade(
                     molecule_chembl_id=REFERENCIA,
+                    canonical_smiles=SMILES_BASE,
                     standard_value="100",
                     document_chembl_id=doc,
                     assay_chembl_id=ensaio,
                     assay_description=descricao,
+                    **extra,
                 )
             )
-            molecula += 1
             registros.append(
                 atividade(
-                    molecule_chembl_id=f"CHEMBL_M{molecula}",
+                    molecule_chembl_id=f"CHEMBL_M{contador}",
+                    canonical_smiles=smiles_distinto(contador, anel=i % n_esqueletos),
                     standard_value=valor,
                     document_chembl_id=doc,
                     assay_chembl_id=ensaio,
                     assay_description=descricao,
+                    **extra,
                 )
             )
+            contador += 1
 
     return inventariar_alvo(
         uniprot="P07550",
@@ -364,10 +403,16 @@ class TestInventario:
     def test_pendentes_de_curadoria_nao_entram_na_contagem_elegivel(self) -> None:
         registros = [
             atividade(
-                molecule_chembl_id=REFERENCIA, standard_value="100", assay_cell_type=None
+                molecule_chembl_id=REFERENCIA,
+                canonical_smiles=SMILES_BASE,
+                standard_value="100",
+                assay_cell_type=None,
             ),
             atividade(
-                molecule_chembl_id="CHEMBL200", standard_value="90", assay_cell_type=None
+                molecule_chembl_id="CHEMBL200",
+                canonical_smiles=smiles_distinto(0),
+                standard_value="90",
+                assay_cell_type=None,
             ),
         ]
         inventario = inventariar_alvo(
@@ -383,7 +428,15 @@ class TestInventario:
 class TestGate:
     """O gate é mecânico: o limiar foi fixado antes, a função só compara."""
 
-    def _limiares(self, minoritaria: int, total: int, artigos: int, tmp_path):
+    def _limiares(
+        self,
+        minoritaria: int,
+        total: int,
+        artigos: int,
+        tmp_path,
+        esqueletos: int = 1,
+        fracao: float = 1.0,
+    ):
         caminho = tmp_path / "limiares.toml"
         caminho.write_text(
             f"""
@@ -391,6 +444,8 @@ class TestGate:
 minimo_classe_minoritaria = {minoritaria}
 minimo_total_por_alvo = {total}
 minimo_artigos_distintos = {artigos}
+minimo_esqueletos_classe_minoritaria = {esqueletos}
+maxima_fracao_por_esqueleto = {fracao}
 
 [registro]
 fixado_em = "2026-11-29"
@@ -504,6 +559,8 @@ class TestRecusaSemLimiarRegistrado:
 minimo_classe_minoritaria = 15
 minimo_total_por_alvo = 50
 minimo_artigos_distintos = 5
+minimo_esqueletos_classe_minoritaria = 5
+maxima_fracao_por_esqueleto = 0.2
 
 [registro]
 fixado_em = ""
@@ -524,3 +581,207 @@ justificativa = ""
         )
         with pytest.raises(LimiarNaoRegistrado):
             carregar_limiares(caminho)
+
+
+# ------------------------------------------- furo 1: desduplicacao (§9.3)
+
+
+class TestDesduplicacao:
+    """Contar identificador do ChEMBL infla o numero que decide o gate (§9.3)."""
+
+    def _contar(self, smiles_por_composto: list[tuple[str, str]]):
+        registros = [
+            atividade(
+                molecule_chembl_id=REFERENCIA,
+                canonical_smiles=SMILES_BASE,
+                standard_value="100",
+            )
+        ]
+        registros += [
+            atividade(
+                molecule_chembl_id=chembl_id,
+                canonical_smiles=smiles,
+                standard_value="95",
+            )
+            for chembl_id, smiles in smiles_por_composto
+        ]
+        return inventariar_alvo(
+            uniprot="P07550",
+            target_chembl_ids=["CHEMBL210"],
+            atividades=registros,
+            referencia_ids={REFERENCIA},
+        )
+
+    def test_sal_e_base_livre_contam_como_um_ligante(self) -> None:
+        """Cloridrato e base livre sao o mesmo principio ativo."""
+        inventario = self._contar(
+            [("CHEMBL_SAL", SMILES_SAL), ("CHEMBL_BASE", SMILES_BASE)]
+        )
+        assert inventario.ligantes_por_classe["full_agonist"] == 1
+
+    def test_identificadores_distintos_da_mesma_estrutura_nao_duplicam(self) -> None:
+        inventario = self._contar(
+            [("CHEMBL_A", smiles_distinto(0)), ("CHEMBL_B", smiles_distinto(0))]
+        )
+        assert inventario.ligantes_por_classe["full_agonist"] == 1
+
+    def test_estereoisomeros_contam_separado(self) -> None:
+        """R- e S-propranolol nao sao o mesmo composto farmacologicamente.
+
+        Forma de sal nao e informacao farmacologica; configuracao absoluta e.
+        """
+        inventario = self._contar([("CHEMBL_R", SMILES_R), ("CHEMBL_S", SMILES_S)])
+        assert inventario.ligantes_por_classe["full_agonist"] == 2
+
+    def test_smiles_que_nao_canoniza_nao_conta_como_ligante(self) -> None:
+        """Ligante que nao se canoniza e ligante que nao se garante unico."""
+        inventario = self._contar(
+            [("CHEMBL_OK", smiles_distinto(0)), ("CHEMBL_LIXO", "nao-e-smiles")]
+        )
+        assert inventario.ligantes_por_classe["full_agonist"] == 1
+        assert inventario.registros_sem_canonizacao == 1
+
+    def test_smiles_ausente_nao_conta_como_ligante(self) -> None:
+        inventario = self._contar([("CHEMBL_SEM", None)])
+        assert inventario.ligantes_por_classe["full_agonist"] == 0
+        assert inventario.registros_sem_canonizacao == 1
+
+
+# --------------------------------- furo 2: conflito entre artigos (§11.3)
+
+
+class TestConflitoEntreArtigos:
+    """Rotulo em conflito nao e rotulo ate a curadoria decidir (§11.3)."""
+
+    def _com_conflito(self, valor_a: str, valor_b: str, mesmo_artigo: bool = False):
+        composto = smiles_distinto(0)
+        registros = []
+        for indice, valor in enumerate((valor_a, valor_b)):
+            doc = "CHEMBL_DOC1" if mesmo_artigo else f"CHEMBL_DOC{indice}"
+            ensaio = f"CHEMBL_A{indice}"
+            registros += [
+                atividade(
+                    molecule_chembl_id=REFERENCIA,
+                    canonical_smiles=SMILES_BASE,
+                    standard_value="100",
+                    document_chembl_id=doc,
+                    assay_chembl_id=ensaio,
+                ),
+                atividade(
+                    molecule_chembl_id="CHEMBL_X",
+                    canonical_smiles=composto,
+                    standard_value=valor,
+                    document_chembl_id=doc,
+                    assay_chembl_id=ensaio,
+                ),
+            ]
+        return inventariar_alvo(
+            uniprot="P07550",
+            target_chembl_ids=["CHEMBL210"],
+            atividades=registros,
+            referencia_ids={REFERENCIA},
+        )
+
+    def test_classes_divergentes_ficam_fora_da_contagem(self) -> None:
+        """Divergencia nao produz dois rotulos; produz nenhum."""
+        inventario = self._com_conflito("95", "45")  # total vs parcial
+        assert inventario.ligantes_por_classe["full_agonist"] == 0
+        assert inventario.ligantes_por_classe["partial_agonist"] == 0
+        assert inventario.conflitos_total == 1
+
+    def test_conflito_entre_artigos_e_sinalizado_como_tal(self) -> None:
+        inventario = self._com_conflito("95", "45")
+        assert inventario.conflitos_entre_artigos == 1
+        assert inventario.conflitos[0]["entre_artigos"] is True
+        assert set(inventario.conflitos[0]["classes"]) == {"full_agonist", "partial_agonist"}
+
+    def test_divergencia_dentro_do_mesmo_artigo_tambem_e_conflito(self) -> None:
+        inventario = self._com_conflito("95", "45", mesmo_artigo=True)
+        assert inventario.conflitos_total == 1
+        assert inventario.conflitos_entre_artigos == 0
+
+    def test_registros_concordantes_em_artigos_distintos_contam_uma_vez(self) -> None:
+        inventario = self._com_conflito("95", "92")  # ambos agonista total
+        assert inventario.ligantes_por_classe["full_agonist"] == 1
+        assert inventario.conflitos_total == 0
+
+    def test_conflito_nao_infla_o_total_de_elegiveis(self) -> None:
+        inventario = self._com_conflito("95", "45")
+        assert inventario.ligantes_elegiveis_total == 0
+
+
+# ----------------------------- furo 3: diversidade de esqueleto (§10.5)
+
+
+class TestDiversidadeEsqueleto:
+    """Contagem suficiente com esqueleto concentrado e limiar que so parece atendido."""
+
+    def test_mede_esqueletos_distintos_da_classe(self) -> None:
+        inventario = _inventario_sintetico({"full_agonist": 12}, n_esqueletos=6)
+        div = inventario.diversidade_por_classe["full_agonist"]
+        assert div["esqueletos_distintos"] == 6
+        assert div["ligantes"] == 12
+
+    def test_classe_concentrada_num_esqueleto_e_detectada(self) -> None:
+        inventario = _inventario_sintetico({"full_agonist": 20}, n_esqueletos=1)
+        div = inventario.diversidade_por_classe["full_agonist"]
+        assert div["esqueletos_distintos"] == 1
+        assert div["fracao_maior_esqueleto"] == 1.0
+
+    def test_gate_reprova_contagem_suficiente_com_esqueleto_concentrado(
+        self, tmp_path
+    ) -> None:
+        """O ponto inteiro do criterio: 40 ligantes num esqueleto nao passam."""
+        inventario = _inventario_sintetico(
+            {
+                "full_agonist": 40,
+                "partial_agonist": 30,
+                "neutral_antagonist": 25,
+                "inverse_agonist": 20,
+            },
+            n_esqueletos=1,
+        )
+        limiares = TestGate()._limiares(15, 50, 3, tmp_path, esqueletos=5, fracao=0.2)
+        veredito, justificativa = decidir_gate([inventario], limiares)
+
+        assert veredito == Veredito.ESTENDER_AO_CONJUNTO_AMINERGICO
+        texto = " ".join(justificativa)
+        assert "esqueletos de Bemis–Murcko distintos" in texto
+        assert "concentra" in texto
+
+    def test_gate_aprova_quando_ha_diversidade(self, tmp_path) -> None:
+        inventario = _inventario_sintetico(
+            {
+                "full_agonist": 40,
+                "partial_agonist": 30,
+                "neutral_antagonist": 25,
+                "inverse_agonist": 20,
+            },
+            n_esqueletos=6,
+        )
+        limiares = TestGate()._limiares(15, 50, 3, tmp_path, esqueletos=5, fracao=0.25)
+        veredito, _ = decidir_gate([inventario], limiares)
+        assert veredito == Veredito.SEGUE
+
+
+class TestFalhaFechadaSemCanonizacao:
+    """Sem RDKit o gate nao emite veredito de seguir."""
+
+    def test_gate_devolve_nao_verificavel(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.setattr(modulo_inventario, "RDKIT_DISPONIVEL", False)
+        inventario = _inventario_sintetico(
+            {
+                "full_agonist": 40,
+                "partial_agonist": 30,
+                "neutral_antagonist": 25,
+                "inverse_agonist": 20,
+            }
+        )
+        assert inventario.canonizacao_disponivel is False
+
+        limiares = TestGate()._limiares(1, 1, 1, tmp_path, esqueletos=1, fracao=1.0)
+        veredito, justificativa = decidir_gate([inventario], limiares)
+
+        assert veredito == Veredito.NAO_VERIFICAVEL
+        texto = " ".join(justificativa)
+        assert "inflada" in texto

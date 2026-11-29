@@ -21,6 +21,7 @@ Implementação do Documento Mestre v2.0 (28/11/2026).
 | Regras farmacológicas invioláveis como código testável | `backend/app/core/pharmacology_rules.py` |
 | Ambientes reproduzíveis | `docker-compose.yml`, `infrastructure/docker/` |
 | Inventário da Fase A, com gate que recusa rodar sem limiar registrado | `curation/pipeline/`, `make fase-a` |
+| Desduplicação por InChIKey de parente, conflito de rótulo e diversidade de esqueleto | `curation/pipeline/quimica.py` |
 
 ## O que este repositório **não** faz
 
@@ -60,6 +61,9 @@ Ver `docs/fase-a-inventario.md`.
 ## Instalação
 
 Requisitos: Python 3.12+, Docker com Compose, Node 20+ (opcional, para o frontend).
+
+O RDKit é dependência de execução, não opcional: sem ele o gate da Fase A se recusa
+a emitir veredito, porque a contagem não é desduplicável.
 
 ```bash
 git clone git@github.com:RRFuso/pharmagen-ai.git

@@ -23,6 +23,9 @@ VEREDITO_LEGIVEL = {
     ),
     Veredito.REDUZIR_A_BINARIO: "NÃO ATINGIDO — reduzir T1 a problema binário",
     Veredito.NAO_SEGUE_NA_FORMA_ATUAL: "NÃO SEGUE NA FORMA ATUAL",
+    Veredito.NAO_VERIFICAVEL: (
+        "NÃO VERIFICÁVEL — sem canonização química, a contagem não é desduplicável"
+    ),
 }
 
 
@@ -82,6 +85,49 @@ def _secao_alvo(alvo: InventarioAlvo) -> list[str]:
         "",
     ]
 
+    div = alvo.diversidade_minoritaria()
+    linhas += [
+        "### Diversidade de esqueleto na classe minoritária (§10.5)",
+        "",
+        "Scaffold split agrupa por esqueleto de Bemis–Murcko, não por molécula. Contagem",
+        "de ligantes suficiente com esqueletos concentrados é um limiar que apenas parece",
+        "atendido: uma dobra carregaria a classe quase inteira.",
+        "",
+        f"- Esqueletos distintos: **{div['esqueletos_distintos']}**",
+        f"- Ligantes no esqueleto mais populoso: **{div['maior_esqueleto_ligantes']}**",
+        f"- Fração concentrada no maior esqueleto: "
+        f"**{float(div['fracao_maior_esqueleto']):.1%}**",
+        f"- Compostos acíclicos (sem esqueleto agrupável): {div['aciclicos']}",
+        "",
+        "### Desduplicação e conflito",
+        "",
+        f"- Canonização química: "
+        f"{'RDKit ' + (alvo.versao_rdkit or '') if alvo.canonizacao_disponivel else 'INDISPONÍVEL'}",
+        f"- Registros cujo SMILES não canonizou, excluídos da contagem: "
+        f"**{alvo.registros_sem_canonizacao}**",
+        f"- Ligantes com classes divergentes, fora da contagem: **{alvo.conflitos_total}**"
+        f" (entre artigos distintos: {alvo.conflitos_entre_artigos})",
+        "",
+        "Ligantes são contados por InChIKey do parente: sal e tautômero colapsados,",
+        "estereoquímica preservada (§9.3). Rótulo em conflito não é rótulo até a curadoria",
+        "decidir, e por isso não conta — nem para uma classe, nem para a outra (§11.3).",
+        "",
+    ]
+
+    if alvo.conflitos:
+        linhas += [
+            "**Conflitos (amostra para a fila de curadoria)**",
+            "",
+            "| InChIKey | Classes divergentes | Artigos |",
+            "| --- | --- | ---: |",
+        ]
+        for conflito in alvo.conflitos[:15]:
+            classes = ", ".join(conflito["classes"])
+            linhas.append(
+                f"| `{conflito['inchikey']}` | {classes} | {len(conflito['documentos'])} |"
+            )
+        linhas.append("")
+
     harm = alvo.harmonizacao
     linhas += [
         "### Harmonização de Emax (§5.1)",
@@ -140,6 +186,10 @@ def renderizar_markdown(resultado: ResultadoInventario) -> str:
         f"- Mínimo na classe minoritária, por alvo: **{lim['minimo_classe_minoritaria']}**",
         f"- Mínimo total por alvo: **{lim['minimo_total_por_alvo']}**",
         f"- Mínimo de artigos distintos: **{lim['minimo_artigos_distintos']}**",
+        f"- Mínimo de esqueletos na classe minoritária: "
+        f"**{lim['minimo_esqueletos_classe_minoritaria']}**",
+        f"- Teto de concentração por esqueleto: "
+        f"**{float(lim['maxima_fracao_por_esqueleto']):.0%}**",
         f"- Fixado em {lim['fixado_em']} por {lim['fixado_por']}",
         f"- Justificativa: {lim['justificativa']}",
         f"- Commit do arquivo de limiares: `{lim['commit'] or '(não comprometido)'}`"
@@ -188,6 +238,8 @@ def renderizar_markdown(resultado: ResultadoInventario) -> str:
         "- Não diz que a hipótese central é verdadeira. Diz apenas se há dado para testá-la.",
         "- Não diz que os rótulos contados são corretos. Diz que são elegíveis segundo a §9.4.",
         "- Não substitui a revisão da Fase B por farmacólogo e estatístico externos.",
+        "- Não resolve os conflitos que lista. Listá-los é o trabalho do inventário;",
+        "  decidi-los é trabalho de curadoria, com justificativa e autoria registradas.",
         "",
     ]
 

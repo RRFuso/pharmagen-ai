@@ -37,6 +37,39 @@ A derivação do número — e o lugar exato em que proporções de Fibonacci s�
 legítimas, que não é este — está em
 `experiments/PHARMAGEN-001/metodologia-fibonacci.md`.
 
+## Os cinco critérios do gate
+
+| Critério | Exigência | Por quê |
+| --- | --- | --- |
+| `minimo_classe_minoritaria` | Ligantes distintos na classe menos povoada | Calibração conformal e teste por classe |
+| `minimo_total_por_alvo` | Ligantes distintos no total | Massa mínima de treino |
+| `minimo_artigos_distintos` | Artigos contribuindo rótulos | Split temporal (§10.5) |
+| `minimo_esqueletos_classe_minoritaria` | Esqueletos de Bemis–Murcko distintos | Scaffold split (§10.5) |
+| `maxima_fracao_por_esqueleto` | Teto de concentração num só esqueleto | Impede que uma dobra carregue a classe |
+
+Os dois últimos existem porque contagem de ligantes não compensa esqueleto
+concentrado: 20 agonistas inversos distribuídos em 1 esqueleto passam no
+primeiro critério e tornam o scaffold split impossível. O limiar pareceria
+atendido.
+
+## Três coisas que a contagem ingênua errava
+
+**Desduplicação (§9.3).** Ligantes são contados por InChIKey do parente, não por
+identificador do ChEMBL: contraíons e solvatos são removidos, carga neutralizada
+e tautômero canonizado, de modo que cloridrato e base livre colapsam num
+ligante. A estereoquímica é **preservada** — R- e S-propranolol não são o mesmo
+composto, e estereoquímica é campo obrigatório da §9.3. Forma de sal não é
+informação farmacológica; configuração absoluta é.
+
+**Conflito (§11.3).** Um ligante só conta para uma classe se todos os seus
+registros elegíveis concordarem. Divergência não produz dois rótulos, produz
+nenhum, e o ligante vai para a fila da Curation Console com as classes e os
+artigos envolvidos.
+
+**Falha fechada.** Sem a canonização química, o gate devolve `nao_verificavel`
+em vez de um veredito. Contagem que não se consegue desduplicar não é contagem
+conservadora: é contagem inflada por quantidade desconhecida.
+
 ## Gate de saída
 
 Se o número de ligantes elegíveis na classe minoritária for insuficiente para validação com separação por scaffold, há três saídas, **nesta ordem**:

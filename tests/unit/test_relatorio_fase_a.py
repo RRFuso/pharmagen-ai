@@ -20,6 +20,8 @@ def limiares(tmp_path):
 minimo_classe_minoritaria = 15
 minimo_total_por_alvo = 50
 minimo_artigos_distintos = 5
+minimo_esqueletos_classe_minoritaria = 5
+maxima_fracao_por_esqueleto = 0.2
 
 [registro]
 fixado_em = "2026-11-29"
@@ -44,6 +46,7 @@ def resultado(limiares):
     registros = [
         {
             "molecule_chembl_id": REFERENCIA,
+            "canonical_smiles": "CC(C)NCC(O)c1ccc(O)c(O)c1",
             "standard_type": "Emax",
             "standard_value": "100",
             "standard_units": "%",
@@ -57,6 +60,7 @@ def resultado(limiares):
         },
         {
             "molecule_chembl_id": "CHEMBL200",
+            "canonical_smiles": "CNCC(O)COc1ccccc1",
             "standard_type": "Emax",
             "standard_value": "95",
             "standard_units": "%",
@@ -120,3 +124,28 @@ def test_relatorio_diz_o_que_nao_diz(resultado) -> None:
 def test_relatorio_separa_elegivel_de_pendente_de_curadoria(resultado) -> None:
     texto = renderizar_markdown(resultado)
     assert "Com pendentes de curadoria" in texto
+
+
+def test_relatorio_mostra_diversidade_de_esqueleto(resultado) -> None:
+    texto = renderizar_markdown(resultado)
+    assert "Diversidade de esqueleto na classe minoritária" in texto
+    assert "Esqueletos distintos" in texto
+
+
+def test_relatorio_mostra_desduplicacao_e_conflito(resultado) -> None:
+    texto = renderizar_markdown(resultado)
+    assert "Desduplicação e conflito" in texto
+    assert "InChIKey do parente" in texto
+    assert "estereoquímica preservada" in texto
+
+
+def test_relatorio_declara_os_limiares_de_esqueleto(resultado) -> None:
+    texto = renderizar_markdown(resultado)
+    assert "Mínimo de esqueletos na classe minoritária" in texto
+    assert "Teto de concentração por esqueleto" in texto
+
+
+def test_relatorio_nao_promete_resolver_conflito(resultado) -> None:
+    """Listar conflito é trabalho do inventário; decidi-lo é da curadoria."""
+    texto = renderizar_markdown(resultado)
+    assert "Não resolve os conflitos que lista" in texto

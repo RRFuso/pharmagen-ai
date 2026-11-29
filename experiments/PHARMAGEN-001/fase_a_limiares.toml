@@ -35,6 +35,16 @@
 # Rótulos concentrados num só artigo não sustentam split temporal (§10.5).
 # minimo_artigos_distintos = 0
 
+# Esqueletos de Bemis-Murcko distintos na classe funcional minoritaria.
+# Piso duro: >= numero de dobras do scaffold split, senao alguma dobra fica sem
+# a classe minoritaria. Contagem de ligantes NAO compensa esqueleto concentrado.
+# minimo_esqueletos_classe_minoritaria = 0
+
+# Fracao maxima da classe minoritaria que um unico esqueleto pode concentrar.
+# Com fracao alta, uma dobra do scaffold split carrega a classe quase inteira e
+# o split deixa de separar. Para k dobras, 1/k e o teto natural.
+# maxima_fracao_por_esqueleto = 0.2
+
 [registro]
 fixado_em = ""          # AAAA-MM-DD
 fixado_por = ""         # nome de quem decide

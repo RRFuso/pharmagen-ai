@@ -16,6 +16,11 @@ Falha nesses testes bloqueia release.
 | Dado observado, resultado computacional e hipótese visualmente distintos | 11.4 | `EvidenceKind` em `schemas/common.py` | contrato |
 | Finalidade de pesquisa declarada; mudança exige reavaliação regulatória | 14.4 | `Settings.is_research_only`, log de alerta no startup | `test_config.py` |
 | Mock nunca é exibido como resultado real | 8.5 | `engine/` levanta `NotImplementedError` | — |
+| Deduplicar por InChIKey considerando sal e tautômero | 9.3 | `curation/pipeline/quimica.identificar()` | `TestDesduplicacao` |
+| Estereoquímica preservada na desduplicação | 9.3 | idem | `TestDesduplicacao` |
+| Conflito de classe entre artigos não produz rótulo | 11.3 | `inventario._resolver_classes_sem_conflito()` | `TestConflitoEntreArtigos` |
+| Scaffold split exige diversidade de esqueleto | 10.5 | `quimica.medir_diversidade()`, `inventario.decidir_gate()` | `TestDiversidadeEsqueleto` |
+| Sem canonização química o gate não emite veredito | 9.3 | `inventario.decidir_gate()` | `TestFalhaFechadaSemCanonizacao` |
 
 ## Regras que ainda não são codificáveis
 

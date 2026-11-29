@@ -49,6 +49,12 @@ nenhum esqueleto carregando mais de 1/k da classe. Contagem de ligantes
 suficiente com diversidade de esqueleto insuficiente é um limiar que **parece**
 atendido.
 
+O gate verifica isso: `minimo_esqueletos_classe_minoritaria` e
+`maxima_fracao_por_esqueleto` são critérios registrados junto com os demais, e
+reprovam uma contagem nominalmente suficiente cujos ligantes se concentram em
+poucos esqueletos. Nenhuma proporção de Fibonacci participa dessa verificação —
+o piso vem do número de dobras do split, e o teto é 1/k.
+
 ---
 
 ## 2. Uso aceito — cronograma geométrico de amostragem progressiva
