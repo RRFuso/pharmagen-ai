@@ -1,7 +1,8 @@
 """Entrada da aplicação PHARMAGEN AI.
 
-Fase 0: fundação. Nenhum motor científico está implementado aqui, e a API
-declara isso em /api/v1/meta/capabilities em vez de deixar o usuário descobrir.
+Fase 1: dados e curadoria. Nenhum motor científico de predição está
+implementado, e a API declara isso em /api/v1/meta/capabilities em vez de
+deixar o usuário descobrir.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ def root() -> dict[str, str]:
     return {
         "name": settings.app_name,
         "version": settings.app_version,
-        "phase": "Fase 0 — auditoria e fundação",
+        "phase": "Fase 1 — dados e curadoria",
         "capabilities": f"{settings.pharmagen_api_prefix}/meta/capabilities",
         "docs": "/docs",
     }

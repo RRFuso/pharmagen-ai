@@ -23,7 +23,7 @@ def test_raiz_declara_fase_e_versao(client: TestClient) -> None:
     assert r.status_code == 200
     body = r.json()
     assert body["name"] == "PHARMAGEN AI"
-    assert "Fase 0" in body["phase"]
+    assert "Fase 1" in body["phase"]
 
 
 def test_liveness_responde_sem_dependencia(client: TestClient) -> None:
@@ -43,7 +43,7 @@ def test_capacidades_declaram_o_que_nao_esta_implementado(client: TestClient) ->
     assert body["not_implemented"], "a lista de exclusões é parte da especificação"
 
     texto = " ".join(body["not_implemented"]).lower()
-    for ausente in ("t1", "docking", "curation console", "geração de novo"):
+    for ausente in ("t1", "docking", "geração de novo", "inferência"):
         assert ausente in texto
 
 

@@ -1,68 +1,125 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState } from "react";
+import "./estilos.css";
+import { api, type Capacidades, type Conflito, type ItemDaFila, type Progresso as Dados } from "./api";
+import { Progresso } from "./pages/Progresso";
+import { Fila } from "./pages/Fila";
+import { Conflitos } from "./pages/Conflitos";
 
-/**
- * Fase 0 — a única tela existente é a declaração de capacidades.
- *
- * Ela existe por decisão de produto: o usuário deve ver o que a plataforma não
- * faz com o mesmo destaque do que ela faz (§11.4). Nenhum dado científico é
- * exibido aqui, e nada é simulado — não há mock de resultado (§8.5).
- */
+type Aba = "progresso" | "fila" | "conflitos" | "capacidades";
 
-type Capabilities = {
-  name: string;
-  version: string;
-  document_version: string;
-  intended_use: string;
-  phase: string;
-  implemented: string[];
-  not_implemented: string[];
-  disclaimers: string[];
-};
+const ABAS: { chave: Aba; rotulo: string }[] = [
+  { chave: "progresso", rotulo: "Progresso" },
+  { chave: "fila", rotulo: "Fila de curadoria" },
+  { chave: "conflitos", rotulo: "Conflitos" },
+  { chave: "capacidades", rotulo: "O que a plataforma faz" },
+];
 
 export function App() {
-  const [data, setData] = useState<Capabilities | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [aba, setAba] = useState<Aba>("progresso");
+  const [progresso, setProgresso] = useState<Dados | null>(null);
+  const [fila, setFila] = useState<ItemDaFila[] | null>(null);
+  const [conflitos, setConflitos] = useState<Conflito[] | null>(null);
+  const [capacidades, setCapacidades] = useState<Capacidades | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(true);
 
-  useEffect(() => {
-    fetch("/api/v1/meta/capabilities")
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then(setData)
-      .catch((e: Error) => setError(e.message));
+  const carregar = useCallback(async () => {
+    setCarregando(true);
+    setErro(null);
+    try {
+      const [p, f, c, cap] = await Promise.all([
+        api.progresso(),
+        api.fila(),
+        api.conflitos(),
+        api.capacidades(),
+      ]);
+      setProgresso(p);
+      setFila(f);
+      setConflitos(c);
+      setCapacidades(cap);
+    } catch (e) {
+      // Falha é exibida, nunca ocultada (§11.4). Sem dado parcial inventado.
+      setErro((e as Error).message);
+    } finally {
+      setCarregando(false);
+    }
   }, []);
 
-  // Falhas são exibidas, nunca ocultadas (§11.4).
-  if (error) return <main style={wrap}><h1>PHARMAGEN AI</h1><p>API indisponível: {error}</p></main>;
-  if (!data) return <main style={wrap}><h1>PHARMAGEN AI</h1><p>Carregando…</p></main>;
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
 
   return (
-    <main style={wrap}>
-      <h1>{data.name}</h1>
-      <p>
-        Versão {data.version} · Documento Mestre v{data.document_version} · {data.phase}
-      </p>
-      <p>
-        <strong>Finalidade declarada:</strong> {data.intended_use}
-      </p>
+    <div className="casca">
+      <header>
+        <h1>PHARMAGEN AI · Curation Console</h1>
+        <p>
+          {capacidades
+            ? `${capacidades.phase} · documento mestre v${capacidades.document_version} · finalidade: ${capacidades.intended_use}`
+            : "carregando estado da plataforma…"}
+        </p>
+      </header>
 
-      <h2>Implementado</h2>
-      <ul>{data.implemented.map((item) => <li key={item}>{item}</li>)}</ul>
+      <nav>
+        {ABAS.map(({ chave, rotulo }) => (
+          <button
+            key={chave}
+            onClick={() => setAba(chave)}
+            aria-current={aba === chave ? "page" : undefined}
+          >
+            {rotulo}
+          </button>
+        ))}
+        <button onClick={() => void carregar()} style={{ marginLeft: "auto" }}>
+          {carregando ? "atualizando…" : "atualizar"}
+        </button>
+      </nav>
 
-      <h2>Não implementado</h2>
-      <ul>{data.not_implemented.map((item) => <li key={item}>{item}</li>)}</ul>
+      {erro && (
+        <div className="falha">
+          <strong>API indisponível:</strong> {erro}
+          <div className="sutil" style={{ marginTop: "0.3rem" }}>
+            Nenhum número é exibido nesta condição. Verifique se a API e o banco estão no ar
+            (<code>docker compose up</code>) e se as migrações rodaram.
+          </div>
+        </div>
+      )}
 
-      <h2>Limites</h2>
-      <ul>{data.disclaimers.map((item) => <li key={item}>{item}</li>)}</ul>
-    </main>
+      {!erro && carregando && <div className="cartao">Carregando…</div>}
+
+      {!erro && !carregando && (
+        <main>
+          {aba === "progresso" && progresso && <Progresso dados={progresso} />}
+          {aba === "fila" && fila && <Fila itens={fila} aoDecidir={() => void carregar()} />}
+          {aba === "conflitos" && conflitos && <Conflitos itens={conflitos} />}
+          {aba === "capacidades" && capacidades && <Capacidade dados={capacidades} />}
+        </main>
+      )}
+
+      <footer className="sutil" style={{ marginTop: "2rem" }}>
+        Ferramenta de pesquisa e apoio à decisão científica. Nenhuma saída substitui
+        validação experimental. Não é ferramenta de decisão clínica nem dispositivo médico
+        na finalidade declarada.
+      </footer>
+    </div>
   );
 }
 
-const wrap: CSSProperties = {
-  maxWidth: "48rem",
-  margin: "0 auto",
-  padding: "2rem 1.25rem",
-  fontFamily: "system-ui, sans-serif",
-  lineHeight: 1.6,
-};
+function Capacidade({ dados }: { dados: Capacidades }) {
+  return (
+    <>
+      <div className="cartao">
+        <div className="rotulo">Implementado</div>
+        <ul>{dados.implemented.map((i) => <li key={i}>{i}</li>)}</ul>
+      </div>
+      <div className="cartao">
+        <div className="rotulo">Não implementado</div>
+        <ul>{dados.not_implemented.map((i) => <li key={i}>{i}</li>)}</ul>
+      </div>
+      <div className="cartao">
+        <div className="rotulo">Limites</div>
+        <ul>{dados.disclaimers.map((i) => <li key={i}>{i}</li>)}</ul>
+      </div>
+    </>
+  );
+}

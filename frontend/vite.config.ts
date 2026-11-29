@@ -6,8 +6,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // Dentro do Compose o alvo é o serviço `api`; fora dele, localhost.
       "/api": {
-        target: "http://localhost:8000",
+        target: process.env.PHARMAGEN_API_URL ?? "http://localhost:8000",
         changeOrigin: true,
       },
     },
