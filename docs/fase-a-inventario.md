@@ -33,6 +33,10 @@ Fixado em: ____ / ____ / ______
 Por: ______________________
 ```
 
+A derivação do número — e o lugar exato em que proporções de Fibonacci são
+legítimas, que não é este — está em
+`experiments/PHARMAGEN-001/metodologia-fibonacci.md`.
+
 ## Gate de saída
 
 Se o número de ligantes elegíveis na classe minoritária for insuficiente para validação com separação por scaffold, há três saídas, **nesta ordem**:

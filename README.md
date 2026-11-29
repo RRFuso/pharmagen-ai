@@ -174,6 +174,7 @@ A tabela `data_provenance` registra licença **por registro, não por base** —
 - `docs/regras-cientificas.md` — as regras invioláveis e onde cada uma está codificada
 - `docs/decisions/` — registro de decisões arquiteturais (ADR)
 - `experiments/PHARMAGEN-001/README.md` — protocolo pré-registrado
+- `experiments/PHARMAGEN-001/metodologia-fibonacci.md` — onde proporções de Fibonacci são legítimas no método, e onde não são
 
 ## Limites e aviso
 

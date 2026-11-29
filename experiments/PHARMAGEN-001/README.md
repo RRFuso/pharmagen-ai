@@ -63,6 +63,15 @@ O **erro ordinal médio** é a métrica que melhor reflete utilidade. Implementa
 
 **Refutação:** se não superar, a hipótese de que a integração conformacional agrega sinal está refutada para estes alvos. Isso é reportado e publicado como resultado negativo útil, e a plataforma passa a se posicionar sobre curadoria e rastreabilidade em vez de predição funcional.
 
+## Método de varredura e de busca de parâmetro
+
+Onde a sequência de Fibonacci entra — grade de amostragem progressiva e busca do
+corte de fora-de-domínio — e onde não entra — valores de corte de Tanimoto e
+magnitude do limiar do gate: `metodologia-fibonacci.md`.
+
+O limiar mínimo de rótulos por classe deriva da distribuição Beta da cobertura
+conformal, não do cronograma de amostragem.
+
 ## Metas numéricas
 
 **Deliberadamente omitidas.** Fixar uma meta de AUROC antes de conhecer o volume e o balanceamento dos dados convida a ajustar o problema à meta. Os limiares são fixados na Fase B, depois da contagem da Fase A e antes do treino, e registrados aqui.
