@@ -2,7 +2,7 @@
 
 Motor de predição de atividade funcional e seletividade para GPCRs aminérgicos de classe A.
 
-**Estado: Fase 0 — auditoria e fundação.** Não há motor científico implementado. Não há predição, docking, curadoria ou modelo treinado. Este repositório contém a fundação sobre a qual eles serão construídos, e a declaração explícita do que ainda não existe.
+**Estado: Fase 1 — dados e curadoria.** Não há motor de predição implementado: nenhum modelo treinado, nenhum docking, nenhuma estimativa de atividade. O que existe é a base curada e a bancada para produzi-la — que é o ativo do projeto e o que sobrevive a qualquer resultado do gate da Fase A.
 
 Implementação do Documento Mestre v2.0 (28/11/2026).
 
@@ -21,6 +21,9 @@ Implementação do Documento Mestre v2.0 (28/11/2026).
 | Regras farmacológicas invioláveis como código testável | `backend/app/core/pharmacology_rules.py` |
 | Ambientes reproduzíveis | `docker-compose.yml`, `infrastructure/docker/` |
 | Inventário da Fase A, com gate que recusa rodar sem limiar registrado | `curation/pipeline/`, `make fase-a` |
+| Modelo de dados da §9, com elegibilidade e normalização garantidas pelo esquema | `backend/app/models/`, migração `0002` |
+| Ingestão com rejeição por motivo e proveniência por registro | `curation/pipeline/ingestao.py` |
+| Curation Console: fila, conflitos, decisão com justificativa | `backend/app/api/v1/curation.py`, `frontend/src/pages/` |
 | Desduplicação por InChIKey de parente, conflito de rótulo e diversidade de esqueleto | `curation/pipeline/quimica.py` |
 
 ## O que este repositório **não** faz
@@ -28,8 +31,8 @@ Implementação do Documento Mestre v2.0 (28/11/2026).
 Esta lista é parte da especificação, não aviso legal:
 
 - Não prediz classe funcional, eficácia, potência, seletividade ou risco ADMET.
+- Não tem camada de representação nem serviço de inferência.
 - Não faz docking nem calcula o índice de seletividade conformacional.
-- Não tem pipeline de curadoria nem Curation Console.
 - Não contém modelo treinado, conjunto de treino ou métrica de desempenho.
 - Não afirma que qualquer molécula é segura, eficaz ou candidata a fármaco.
 - Não é ferramenta de decisão clínica e não é dispositivo médico na finalidade declarada (§14.4).
@@ -96,17 +99,33 @@ uvicorn backend.app.main:app --reload
 
 ### Frontend
 
+O `docker compose up` já sobe o frontend em http://localhost:5173. Fora do
+Compose:
+
 ```bash
 cd frontend && npm install && npm run dev
 ```
 
-A única tela da Fase 0 é a declaração de capacidades. Isso é intencional.
+Quatro telas: progresso da curadoria, fila de julgamento, conflitos de classe e
+a declaração de capacidades. Com a base vazia, a tela de progresso diz que está
+vazia e aponta o próximo passo — em vez de exibir zeros que parecem resultado.
 
 ## Testes
+
+**Estado verificado:** 284 testes passando contra PostgreSQL 16 e Redis reais,
+sem nenhum deselecionado. Migrações aplicadas em banco limpo; coluna gerada,
+CHECKs, chaves naturais e idempotência do upsert conferidos no banco, não só
+no DDL.
 
 ```bash
 # Sem dependências externas
 python -m pytest -m "not requires_db"
+
+# Suíte completa — exige Postgres (UTF8) e Redis
+make db-local            # sobe um cluster local, sem Docker
+redis-server --daemonize yes
+DATABASE_URL=postgresql+psycopg://pharmagen@127.0.0.1:55432/pharmagen \
+  REDIS_URL=redis://127.0.0.1:6379/0 python -m pytest
 
 # Com Postgres e Redis disponíveis
 python -m pytest
@@ -118,11 +137,19 @@ python -m pytest -m scientific
 python -m ruff check .
 ```
 
+O banco precisa ser **UTF8**. Em `SQL_ASCII` o psycopg devolve a versão do
+servidor como bytes e o SQLAlchemy quebra na conexão — a imagem Docker do
+Postgres já usa UTF8, mas um `initdb` em container sem locale não.
+
 Três camadas de teste, conforme §8.5:
 
 - `tests/unit/` — unidades isoladas (hash de execução, configuração).
 - `tests/integration/` — API com dependências.
 - `tests/scientific_validation/` — **regras científicas do Documento Mestre.** Falha aqui bloqueia release. Não mede desempenho de modelo; garante que a plataforma não consegue afirmar mais do que a evidência sustenta.
+
+Os testes marcados `requires_db` verificam o que só o banco prova: que a coluna
+gerada da §9.4 calcula e **recusa ser forçada**, que os CHECKs da §5.1 rejeitam
+normalização entre fontes, e que reexecutar a ingestão não duplica.
 
 ## Estrutura
 

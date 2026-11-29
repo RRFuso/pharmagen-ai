@@ -35,7 +35,9 @@ class User(UUIDPrimaryKey, Timestamped, Base):
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     full_name: Mapped[str | None] = mapped_column(String(200))
-    role: Mapped[str] = mapped_column(String(50), nullable=False, default="researcher")
+    role: Mapped[str] = mapped_column(
+        String(50), nullable=False, default="researcher", server_default="researcher"
+    )
     """Papel de RBAC. Papéis previstos: researcher, curator, admin (§13.1)."""
 
     organization: Mapped[Organization] = relationship(back_populates="users")

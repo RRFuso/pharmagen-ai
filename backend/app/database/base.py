@@ -15,8 +15,18 @@ class Base(DeclarativeBase):
 
 
 class UUIDPrimaryKey:
+    """Chave primária UUID, com default também no banco.
+
+    `gen_random_uuid()` vem do pgcrypto, que a migração 0001 exige. O default
+    em Python sozinho não serve: operação em lote e SQL cru — os caminhos que a
+    curadoria vai usar — não passam pelo ORM.
+    """
+
     id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+        PGUUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=func.gen_random_uuid(),
     )
 
 

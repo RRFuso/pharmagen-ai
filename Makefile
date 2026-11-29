@@ -26,6 +26,19 @@ fmt:  ## Formata e corrige o que for automático
 fase-a:  ## Inventário da Fase A (exige rede e limiar registrado e comprometido)
 	.venv/bin/python -m curation.pipeline.fase_a
 
+db-local:  ## Sobe Postgres local sem Docker (dev). UTF8 obrigatório.
+	@mkdir -p /tmp/pharmagen-pg /tmp/pharmagen-run
+	@chown postgres:postgres /tmp/pharmagen-pg /tmp/pharmagen-run 2>/dev/null || true
+	@runuser -u postgres -- bash -c 'export PATH=/usr/lib/postgresql/16/bin:$$PATH; \
+	  [ -f /tmp/pharmagen-pg/PG_VERSION ] || initdb -U pharmagen --auth=trust -D /tmp/pharmagen-pg -E UTF8 --locale=C >/dev/null; \
+	  pg_ctl -D /tmp/pharmagen-pg -o "-p 55432 -k /tmp/pharmagen-run -c listen_addresses=127.0.0.1" -l /tmp/pharmagen-pg/pg.log start || true; \
+	  sleep 2; createdb -h 127.0.0.1 -p 55432 -U pharmagen -E UTF8 --locale=C --template=template0 pharmagen 2>/dev/null || true'
+	@echo 'DATABASE_URL=postgresql+psycopg://pharmagen@127.0.0.1:55432/pharmagen'
+	@echo 'Encoding UTF8 é requisito: em SQL_ASCII o psycopg devolve bytes e o SQLAlchemy quebra.'
+
+db-local-stop:  ## Derruba o Postgres local
+	@runuser -u postgres -- /usr/lib/postgresql/16/bin/pg_ctl -D /tmp/pharmagen-pg stop || true
+
 migrate:  ## Aplica migrações
 	.venv/bin/python -m alembic -c backend/alembic.ini upgrade head
 

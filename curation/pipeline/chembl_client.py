@@ -37,6 +37,16 @@ LICENCA = {
     ),
 }
 
+#: Campos cuja presença no recurso `activity` não está documentada. Se a API
+#: recusar a requisição por causa deles, a coleta repete sem eles e registra a
+#: degradação — em vez de falhar inteira na primeira chamada.
+#:
+#: `assay_cell_type` é o caso concreto: a documentação do ChEMBL descreve o
+#: recurso `activity` sem listar seus campos, então não há como confirmar de
+#: antemão. Sem ele, o sistema de expressão cai para heurística e o registro
+#: vira PENDENTE_CURADORIA — que é o comportamento correto, não uma falha.
+CAMPOS_INCERTOS = frozenset({"assay_cell_type"})
+
 #: Campos pedidos à API. Lista explícita em vez de payload completo: o que não
 #: é pedido não é usado, e o que é usado está declarado aqui.
 CAMPOS_ATIVIDADE = (
@@ -76,6 +86,8 @@ class Proveniencia:
     commercial_use_permitted: bool
     license_url: str
     consultas: tuple[str, ...]
+    campos_descartados: tuple[str, ...] = ()
+    """Campos que a API recusou e foram removidos da coleta."""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -87,6 +99,7 @@ class Proveniencia:
             "commercial_use_permitted": self.commercial_use_permitted,
             "license_url": self.license_url,
             "consultas": list(self.consultas),
+            "campos_descartados": list(self.campos_descartados),
         }
 
 
@@ -105,6 +118,7 @@ class ChemblClient:
         self.timeout = timeout
         self.pausa = pausa_entre_paginas
         self._consultas: list[str] = []
+        self._campos_descartados: set[str] = set()
         self._client = httpx.Client(
             timeout=timeout,
             headers={"Accept": "application/json", "User-Agent": "pharmagen-ai/0.1 (fase-a)"},
@@ -145,6 +159,10 @@ class ChemblClient:
         resposta = self._client.get(url, params=params)
         resposta.raise_for_status()
         return resposta.json()
+
+    @property
+    def campos_descartados(self) -> tuple[str, ...]:
+        return tuple(sorted(self._campos_descartados))
 
     def versao(self) -> str:
         """Versão da base. Entra na proveniência de todo registro coletado."""
@@ -188,17 +206,29 @@ class ChemblClient:
 
         coletadas: list[dict[str, Any]] = []
         offset = 0
+        campos = list(CAMPOS_ATIVIDADE)
+
         while True:
-            pagina = self._get(
-                "activity",
-                {
-                    "target_chembl_id": target_chembl_id,
-                    "format": "json",
-                    "limit": PAGE_SIZE,
-                    "offset": offset,
-                    "only": ",".join(CAMPOS_ATIVIDADE),
-                },
-            )
+            try:
+                pagina = self._get(
+                    "activity",
+                    {
+                        "target_chembl_id": target_chembl_id,
+                        "format": "json",
+                        "limit": PAGE_SIZE,
+                        "offset": offset,
+                        "only": ",".join(campos),
+                    },
+                )
+            except httpx.HTTPStatusError as exc:
+                incertos = [c for c in campos if c in CAMPOS_INCERTOS]
+                if exc.response.status_code >= 500 or not incertos:
+                    raise
+                # Degrada em vez de falhar: tenta sem os campos não documentados
+                # e registra quais foram descartados, para o relatório dizer.
+                self._campos_descartados.update(incertos)
+                campos = [c for c in campos if c not in CAMPOS_INCERTOS]
+                continue
             registros = pagina.get("activities", [])
             coletadas.extend(registros)
 
@@ -281,5 +311,6 @@ class ChemblClient:
             source_version=self.versao(),
             retrieved_at=datetime.now(UTC).isoformat(),
             consultas=tuple(self._consultas),
+            campos_descartados=tuple(sorted(self._campos_descartados)),
             **LICENCA,  # type: ignore[arg-type]
         )

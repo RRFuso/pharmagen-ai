@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
+import sqlalchemy as sa
 from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
@@ -44,7 +45,9 @@ class SoftwareEnvironment(UUIDPrimaryKey, Timestamped, Base):
 
     platform_version: Mapped[str] = mapped_column(String(50), nullable=False)
     python_version: Mapped[str] = mapped_column(String(50), nullable=False)
-    dependencies: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    dependencies: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
     container_image: Mapped[str | None] = mapped_column(String(300))
     git_commit: Mapped[str | None] = mapped_column(String(64))
 
@@ -69,15 +72,25 @@ class WorkflowRun(UUIDPrimaryKey, Timestamped, Base):
     """Ex.: structure_preparation, docking, inference, training (§8.4)."""
 
     status: Mapped[RunStatus] = mapped_column(
-        Enum(RunStatus, name="run_status", native_enum=False, length=30),
+        Enum(
+            RunStatus,
+            name="run_status",
+            native_enum=False,
+            length=30,
+            values_callable=lambda e: [m.value for m in e],
+            create_constraint=True,
+        ),
         nullable=False,
         default=RunStatus.PENDING,
+        server_default=RunStatus.PENDING.value,
     )
 
     cache_key: Mapped[str | None] = mapped_column(String(64))
     """Digest de ExecutionKey (§8.3). Nulo apenas para workflows não cacheáveis."""
 
-    parameters: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    parameters: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
     measured_cost: Mapped[float | None] = mapped_column(Float)
     """Custo medido em unidades internas (§8.4). Obrigatório a partir da Fase C."""
 
@@ -114,9 +127,13 @@ class DataProvenance(UUIDPrimaryKey, Timestamped, Base):
     license_code: Mapped[str] = mapped_column(String(50), nullable=False)
     """Ex.: CC-BY-SA-3.0, CC-BY-4.0, MIT, proprietary (§14.1)."""
 
-    share_alike: Mapped[bool] = mapped_column(nullable=False, default=False)
+    share_alike: Mapped[bool] = mapped_column(
+        nullable=False, default=False, server_default=sa.false()
+    )
     """Marca registros cuja redistribuição derivada herda a mesma licença."""
 
-    commercial_use_permitted: Mapped[bool] = mapped_column(nullable=False, default=False)
+    commercial_use_permitted: Mapped[bool] = mapped_column(
+        nullable=False, default=False, server_default=sa.false()
+    )
     license_url: Mapped[str | None] = mapped_column(String(500))
     notes: Mapped[str | None] = mapped_column(Text)
