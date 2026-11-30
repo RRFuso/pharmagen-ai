@@ -214,9 +214,9 @@ congelado_antes_do_teste = true
 #  definidos por classe e caso de uso; o teto de 30% para descoberta aceita
 #  poder limitrofe, que sera reportado sem elevar o teto apos observar os
 #  resultados."
-fixado_em = ""          # AAAA-MM-DD
-fixado_por = ""         # nome de quem decide
-justificativa = ""      # o texto acima
+fixado_em = ""          # 2026-11-30
+fixado_por = ""         # Rafael Rocco Fuso
+justificativa = ""      # Desenho e limiares fixados antes da contagem. Tetos de fora-de-domínio definidos por classe e caso de uso; o teto de 30% para descoberta aceita poder limítrofe, que será reportado sem elevar o teto após observar os resultados.
 
 [alvos]
 # Alvos do protocolo PHARMAGEN-001 (§10.2). UniProt como identidade primária:
