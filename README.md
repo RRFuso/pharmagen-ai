@@ -63,7 +63,38 @@ Ver `docs/fase-a-inventario.md`.
 
 ## Instalação
 
-Requisitos: Python 3.12+, Docker com Compose, Node 20+ (opcional, para o frontend).
+**Um comando:**
+
+```bash
+bash scripts/setup.sh
+```
+
+O script escolhe um Python compatível, cria `.venv/` e instala tudo. Depois,
+chame o ambiente direto, **sem ativar**:
+
+```bash
+./.venv/bin/python -m curation.pipeline.fase_a     # inventário da Fase A
+./.venv/bin/python -m pytest -m 'not requires_db'  # testes sem banco
+```
+
+### GitHub Codespaces
+
+Há `.devcontainer/` no projeto: abra o repositório em um Codespace **novo** e o
+ambiente sai pronto, com Python 3.12 e o setup já rodado. A imagem padrão do
+Codespaces traz Python 3.14, em que o `pip install` deste projeto **falha** —
+ver abaixo.
+
+### Versão do Python: 3.12 ou 3.13
+
+As versões em `requirements.txt` são fixadas para reprodutibilidade, e o
+`psycopg` fixado não publica roda compilada para 3.14. O CI roda 3.12. O
+`requires-python` declara `>=3.12,<3.14` — limite real, não aspiracional.
+
+Outros requisitos: Docker com Compose (para a API e a Console), Node 20+
+(opcional, para o frontend fora do Compose).
+
+**O inventário da Fase A não usa banco de dados.** Só precisa de Python, rede e
+o registro assinado — nada de Docker, Postgres ou Redis.
 
 O RDKit é dependência de execução, não opcional: sem ele o gate da Fase A se recusa
 a emitir veredito, porque a contagem não é desduplicável.

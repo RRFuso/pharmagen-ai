@@ -2,7 +2,10 @@
 name = "pharmagen-ai"
 version = "0.1.0"
 description = "Motor de predição de atividade funcional e seletividade para GPCRs aminérgicos de classe A"
-requires-python = ">=3.12"
+# Limite superior real, não aspiracional: as versões de requirements.txt são
+# fixadas para reprodutibilidade, e o psycopg fixado não publica roda compilada
+# para 3.14 — um  em 3.14 falha. O CI roda 3.12.
+requires-python = ">=3.12,<3.14"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
