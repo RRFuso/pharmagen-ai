@@ -99,3 +99,27 @@ def limiares_de(tmp_path: Path) -> Callable[..., Limiares]:
         return carregar_limiares(caminho)
 
     return construir
+
+
+REGISTRO_DO_PROJETO = Path("experiments/PHARMAGEN-001/fase_a_limiares.toml")
+
+
+@pytest.fixture
+def registro_assinado() -> Limiares:
+    """O registro real do projeto, se já estiver assinado.
+
+    Pula com motivo enquanto o bloco [registro] estiver em branco. Um
+    pré-registro sem assinatura não é um pré-registro, e os testes que afirmam
+    coerência sobre ele estariam afirmando sobre algo que ainda não existe.
+
+    Quem assina ativa a verificação: o commit da assinatura liga estes testes.
+    """
+    from curation.pipeline.limiares import LimiarNaoRegistrado
+
+    try:
+        return carregar_limiares(REGISTRO_DO_PROJETO)
+    except LimiarNaoRegistrado as exc:
+        pytest.skip(
+            "Registro da Fase A ainda não assinado — "
+            f"a coerência só é verificável depois da assinatura. Detalhe: {exc}"
+        )

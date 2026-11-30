@@ -3,52 +3,220 @@
 # Esta ordem é o que torna o gate honesto (§10.3, Apêndice B item 4). Limiar
 # escolhido depois de ver a contagem é limiar ajustado ao resultado.
 #
-# O script de inventário SE RECUSA A RODAR enquanto os limiares estiverem
-# comentados, e registra no relatório o commit git deste arquivo, com data, para
+# O script de inventário SE RECUSA A RODAR enquanto houver campo obrigatório
+# sem valor, e registra no relatório o commit git deste arquivo, com data, para
 # que a ordem seja auditável e não apenas afirmada.
 #
-# Como preencher:
-#   1. Decida o número mínimo de ligantes elegíveis na classe funcional
-#      minoritária que torna possível validação com separação por scaffold.
-#   2. Descomente a linha, preencha o número, assine o bloco [registro], e faça
-#      commit DESTE arquivo.
-#   3. Só então rode:  make fase-a
-#
-# TOML não tem valor nulo. "Não registrado" é representado por linha comentada,
-# o que é deliberado: descomentar é um ato explícito, com diff visível.
-#
-# Para escolher o número: a validação precisa de treino, calibração conformal
-# em conjunto separado e teste, nos três splits da §10.5. Um scaffold split
-# sobre uma classe com poucas dezenas de compostos produz dobras em que a
-# classe minoritária desaparece do teste. O limiar é uma decisão
-# farmacológica e estatística, não um arredondamento — e é o tipo de decisão
-# que a Fase B manda submeter a revisor externo.
+# ESTADO ATUAL: um bloqueio ativo — o bloco [registro] não está assinado.
+# Os tetos de fora-de-domínio foram decididos e estão registrados abaixo.
+
+# ---------------------------------------------------------------------------
+# Desenho de validação
+# ---------------------------------------------------------------------------
+# O split entra como campo registrado porque o limiar de 340 DEPENDE dele:
+# com 70/15/15 seriam 454, com 50/25/25 seriam 272. Sem o split no arquivo, a
+# derivação do limiar não é reproduzível a partir do arquivo.
+
+[validacao]
+fracao_treino = 0.60
+fracao_calibracao = 0.20
+fracao_teste = 0.20
+
+# Dobras do scaffold split (Bemis–Murcko). Governa os critérios de esqueleto
+# abaixo: piso de 3k esqueletos distintos e teto de 1/k por esqueleto.
+dobras = 5
+
+# Nível conformal nominal. 1 − alpha = 0,90.
+alpha_conformal = 0.10
+
+# ---------------------------------------------------------------------------
+# Gate — desenho de quatro classes
+# ---------------------------------------------------------------------------
 
 [gate]
-# Número mínimo de ligantes elegíveis na classe funcional minoritária, por alvo.
-# minimo_classe_minoritaria = 0
+# DERIVAÇÃO DO 340. Exigência: cobertura conformal empírica dentro do nominal
+# (§10.7), com tolerância UNILATERAL de 5 pontos percentuais e 95% de
+# confiança, a alpha = 0,10.
+#
+# A cobertura realizada do conformal split é Beta-distribuída: com calibração
+# n e nível nominal 1 − alpha, C ~ Beta(n+1−k, k), com k = floor((n+1)·alpha).
+# Exigir que o percentil 5 de C fique em 0,85 ou acima dá n = 68 observações
+# de calibração POR CLASSE — por classe porque a plataforma precisa de
+# cobertura condicional por classe: cobertura marginal com agonista inverso
+# raro se satisfaz cobrindo apenas as classes comuns.
+#
+# Com fração de calibração de 0,20: 68 / 0,20 = 340.
+#
+# A tolerância é unilateral de propósito. A falha que importa é SUBcobertura —
+# declarar 90% e entregar menos. Sobrecobertura é conservadora: aumenta a
+# abstenção e não afirma mais do que a evidência sustenta.
+minimo_classe_minoritaria = 340
 
-# Número mínimo de ligantes elegíveis no total, por alvo.
-# minimo_total_por_alvo = 0
+# Massa mínima total por alvo. Mesma derivação aplicada ao conjunto inteiro.
+minimo_total_por_alvo = 340
 
-# Número mínimo de artigos distintos contribuindo rótulos funcionais, por alvo.
-# Rótulos concentrados num só artigo não sustentam split temporal (§10.5).
-# minimo_artigos_distintos = 0
+# Artigos distintos contribuindo rótulos funcionais. Rótulos concentrados em
+# poucos artigos não sustentam split temporal (§10.5).
+minimo_artigos_distintos = 21
 
-# Esqueletos de Bemis-Murcko distintos na classe funcional minoritaria.
-# Piso duro: >= numero de dobras do scaffold split, senao alguma dobra fica sem
-# a classe minoritaria. Contagem de ligantes NAO compensa esqueleto concentrado.
-# minimo_esqueletos_classe_minoritaria = 0
+# Esqueletos de Bemis–Murcko distintos na classe minoritária.
+#
+# O piso NÃO é "um esqueleto por dobra". Com exatamente k esqueletos e k
+# dobras, cada dobra recebe um único esqueleto da classe minoritária, e a
+# estimativa por dobra passa a ser "generaliza para este esqueleto", k vezes,
+# em vez de "generaliza entre esqueletos" — além de o teto de 1/k colidir com
+# o piso, forçando distribuição exatamente uniforme.
+#
+# Para ~3 esqueletos por dobra: 3k = 15 com k = 5.
+minimo_esqueletos_classe_minoritaria = 15
 
-# Fracao maxima da classe minoritaria que um unico esqueleto pode concentrar.
-# Com fracao alta, uma dobra do scaffold split carrega a classe quase inteira e
-# o split deixa de separar. Para k dobras, 1/k e o teto natural.
-# maxima_fracao_por_esqueleto = 0.2
+# Fração máxima da classe minoritária concentrada num único esqueleto: 1/k.
+# Em 15 esqueletos este teto deixa de ser vinculante numa distribuição
+# saudável e passa a pegar só concentração genuína, que é o seu papel.
+maxima_fracao_por_esqueleto = 0.20
+
+# ---------------------------------------------------------------------------
+# Fallbacks — PRÉ-REGISTRADOS, não escolhidos depois de ver as contagens
+# ---------------------------------------------------------------------------
+# A saída 2 da §10.3 reduz T1 a problema binário e trata eficácia por
+# regressão contínua em T2. A exigência estatística das duas é DIFERENTE da
+# exigência de quatro classes, e precisa estar fixada aqui, antes da contagem.
+#
+# Sem este bloco, a sequência seria: contar, reprovar, e então fixar o limiar
+# do fallback já sabendo o número — exatamente a violação de ordem que o gate
+# existe para impedir.
+
+[fallback_t1_binario]
+# Duas classes (ativa / não ativa), conformal condicional por classe: mesma
+# exigência de 68 observações de calibração por classe, logo 340 na
+# minoritária das duas.
+#
+# Nota de desenho: no binário, os antagonistas de subtipo indeterminado —
+# excluídos do gate de quatro classes porque não se distingue neutro de
+# inverso sem atividade constitutiva (§2.3) — passam a ser informativos, pois
+# "sem eficácia própria" é uma resposta binária válida. A classe minoritária
+# binária é portanto mais povoada que qualquer classe de quatro.
+minimo_classe_minoritaria = 340
+
+[fallback_t2_regressao]
+# Conformal de regressão calibra no conjunto INTEIRO, não por classe. Logo a
+# exigência é de total, sem mínimo por classe.
+minimo_total = 340
+
+# ---------------------------------------------------------------------------
+# Corte de fora-de-domínio (§5.3) — parâmetros de Fase B/D
+# ---------------------------------------------------------------------------
+# Estes campos não são usados pelo gate da Fase A. Estão aqui porque este
+# arquivo é assinado como um todo: assinar com campo obrigatório em branco
+# seria assinar um pré-registro incompleto.
+
+[dominio]
+# Janela de refinamento do corte. ε = 0,02 é a granularidade MEDIDA do
+# Tanimoto ECFP4 nesta série química: com 28 a 39 bits ligados, o passo mínimo
+# do coeficiente é ~1/50. Medido em propranolol, atenolol, metoprolol,
+# pindolol, isoprenalina e salbutamol: passo de 0,0161 a 0,0238, média 0,0196.
+# Refinar abaixo disso mede discretização de fingerprint, não farmacologia.
+epsilon = 0.02
+
+# Orçamento total de avaliações, fixado previamente — é a condição sob a qual
+# a otimalidade da busca de Fibonacci foi demonstrada (Kiefer, 1953).
+avaliacoes_grade_grossa = 5
+avaliacoes_busca = 9
+
+# TETOS DE FORA-DE-DOMÍNIO — decisão de produto, registrada.
+#
+# O objetivo "maximizar acurácia entre não abstidos" é degenerado sozinho:
+# corte severíssimo abstém de quase tudo e a acurácia entre os poucos
+# restantes vai a 100%. O objetivo só fica bem posto sob restrição:
+# maximizar acurácia entre não abstidos SUJEITO A taxa de fora-de-domínio
+# <= teto, POR CLASSE.
+#
+# São DOIS tetos porque os dois casos de uso têm cobertura de domínio
+# estruturalmente diferente. O teto governa apenas fora-de-domínio; a taxa de
+# inconclusivo do conjunto conformal é governada por alpha e reportada à parte.
+#
+# Estes valores são DECISÕES DE PRODUTO, informadas pelo limite de poder do
+# desenho mas não derivadas dele — não saem da distribuição conformal nem de
+# nenhuma sequência numérica.
+
+# Otimização de lead: os candidatos são análogos de um composto conhecido,
+# similares ao treino por construção. Taxa maior que esta é sinal de alerta
+# sobre a adequação da série ao domínio do modelo, não um resultado a aceitar.
+teto_fora_de_dominio_otimizacao = 0.10
+
+# Descoberta: esqueletos novos, abstenção alta é o comportamento correto.
+#
+# TRADE-OFF REGISTRADO. Com o mínimo de 340 ligantes por classe e fração de
+# teste de 0,20, este teto preserva ~48 casos de teste por classe, o que o
+# cálculo de poder classifica como LIMÍTROFE (IC 95% de ±13,6 pontos), não
+# "utilizável". A alternativa considerada foi 20% para descoberta também, que
+# seria "utilizável" (±12,9 pontos) ao custo de uma guarda de domínio menos
+# permissiva. Escolheu-se 30% para privilegiar a rejeição de compostos fora do
+# domínio.
+#
+# COMPROMISSO PRÉ-REGISTRADO: se a taxa observada tornar a avaliação
+# inconclusiva, isso é REPORTADO. O teto não é aumentado depois de ver o
+# resultado.
+teto_fora_de_dominio_descoberta = 0.30
+
+# Aplicação por classe, não no agregado: teto agregado esconderia abstenção
+# alta na classe minoritária, que é precisamente a capacidade que o produto
+# promete. Mesma razão pela qual o gate de quatro classes existe.
+aplicacao_do_teto = "por_classe"
+
+# Cada configuração de ablation (§4.3) estima o seu próprio corte,
+# exclusivamente na calibração, sob o teto aplicável ao caso de uso. As quatro
+# configurações têm acurácias diferentes, logo cortes ótimos diferentes:
+# comparar cada método no seu melhor é a comparação justa.
+corte_por_configuracao_de_ablation = true
+
+# A indisponibilidade total — união de fora-de-domínio com inconclusivo do
+# conjunto conformal — é reportada como métrica de produto, à parte do teto.
+reportar_indisponibilidade_total = true
+
+# Regra de ramificação, pré-registrada antes de ver a curva:
+#
+#   unimodal -> busca de Fibonacci, conforme o plano (Kiefer, 1953)
+#   monótona -> Fibonacci NÃO se aplica; o corte sai por bisseção na fronteira
+#               que respeita o teto de abstenção
+#
+# Acurácia entre não abstidos é plausivelmente monótona crescente no corte,
+# caso em que o máximo está na borda e a busca de Fibonacci é a ferramenta
+# errada. A grade grossa de 5 pontos existe para detectar isso. Registrar o
+# desvio antes é o que torna o pré-registro real — inclusive admitindo que a
+# justificação de Fibonacci pode não sobreviver ao contato com o dado.
+regra_ramificacao = "unimodal:fibonacci;monotona:bisseccao_no_teto_de_abstencao"
+
+# O corte é estimado EXCLUSIVAMENTE no conjunto de calibração e congelado
+# antes de qualquer acesso ao conjunto de teste (§5.1, item 5).
+estimado_em = "calibracao"
+congelado_antes_do_teste = true
+
+# ---------------------------------------------------------------------------
+# Assinatura
+# ---------------------------------------------------------------------------
+# Preencher, depois fazer commit DESTE arquivo, e só então rodar `make fase-a`.
+# O relatório grava o commit e a data, de modo que a ordem seja auditável.
 
 [registro]
+# A ASSINATURA E O UNICO CAMPO QUE FALTA, e e um ato de quem decide.
+#
+# Preencher, fazer commit DESTE arquivo, e so entao rodar `make fase-a`. O
+# relatorio grava o commit e a data, de modo que a ordem "limiar antes da
+# contagem" seja auditavel e nao apenas afirmada.
+#
+# O commit da assinatura tambem ATIVA dois testes que verificam a coerencia
+# interna do que foi registrado: enquanto estes campos estiverem em branco,
+# eles sao pulados com o motivo.
+#
+# Texto acordado para a justificativa:
+# "Desenho e limiares fixados antes da contagem. Tetos de fora-de-dominio
+#  definidos por classe e caso de uso; o teto de 30% para descoberta aceita
+#  poder limitrofe, que sera reportado sem elevar o teto apos observar os
+#  resultados."
 fixado_em = ""          # AAAA-MM-DD
 fixado_por = ""         # nome de quem decide
-justificativa = ""      # por que este número, em uma ou duas frases
+justificativa = ""      # o texto acima
 
 [alvos]
 # Alvos do protocolo PHARMAGEN-001 (§10.2). UniProt como identidade primária:
@@ -58,10 +226,7 @@ secundario = "P08588"   # ADRB1 humano
 
 [harmonizacao]
 # Agonista de referência por alvo, para normalização de Emax (§5.1, item 1).
-# Para os receptores beta-adrenérgicos, isoprenalina.
 agonista_referencia = "isoprenaline"
-
-# Sinônimos aceitos ao procurar a referência na descrição do ensaio.
 agonista_referencia_sinonimos = ["isoproterenol", "isoprenaline", "isopropylnoradrenaline"]
 
 # Normalização só é válida dentro do mesmo artigo E do mesmo ensaio (§5.1).

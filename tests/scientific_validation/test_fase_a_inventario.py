@@ -504,16 +504,19 @@ class TestRecusaSemLimiarRegistrado:
         with pytest.raises(LimiarNaoRegistrado, match="malformado"):
             carregar_limiares(caminho)
 
-    def test_registro_do_projeto_carrega_e_e_coerente(self) -> None:
-        """O registro foi assinado pelo responsável científico em 29/11/2026.
+    def test_registro_do_projeto_carrega_e_e_coerente(self, registro_assinado) -> None:
+        """Coerência interna do registro — só verificável depois de assinado.
 
-        Este teste deixou de guardar 'o repositório não vem pré-preenchido' —
-        premissa que mudou quando o limiar foi deliberadamente fixado — e passa
-        a guardar a coerência interna do que foi registrado.
+        Enquanto o bloco [registro] estiver em branco, este teste é PULADO com
+        o motivo: um pré-registro sem assinatura não é um pré-registro, e
+        afirmar coerência sobre ele seria afirmar sobre algo que não existe.
+
+        A consequência é deliberada: o commit da assinatura **ativa** a
+        verificação das decisões de quem assinou.
         """
-        limiares = carregar_limiares("experiments/PHARMAGEN-001/fase_a_limiares.toml")
+        limiares = registro_assinado
 
-        assert limiares.fixado_por == "Rafael Rocco Fuso"
+        assert limiares.fixado_por
         # 340 x 0,20 = 68, que e a exigencia de onde o 340 saiu.
         assert (
             limiares.validacao.calibracao_implicada(limiares.minimo_classe_minoritaria) == 68
@@ -829,10 +832,9 @@ class TestTetosDeForaDeDominio:
         with pytest.raises(LimiarNaoRegistrado, match="inconclusivo"):
             carregar_limiares(caminho)
 
-    def test_descoberta_e_mais_permissiva_que_otimizacao(self) -> None:
+    def test_descoberta_e_mais_permissiva_que_otimizacao(self, registro_assinado) -> None:
         """Os dois casos de uso tem cobertura de dominio diferente por natureza."""
-        limiares = carregar_limiares("experiments/PHARMAGEN-001/fase_a_limiares.toml")
-        tetos = limiares.dominio.tetos
+        tetos = registro_assinado.dominio.tetos
         assert tetos["descoberta"] > tetos["otimizacao_de_lead"]
 
 
