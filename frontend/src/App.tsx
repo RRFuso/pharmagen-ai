@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import "./estilos.css";
-import { api, type Capacidades, type Conflito, type ItemDaFila, type Progresso as Dados } from "./api";
+import {
+  api,
+  type Capacidades,
+  type Concordancia,
+  type Conflito,
+  type ItemDaFila,
+  type Progresso as Dados,
+} from "./api";
 import { Progresso } from "./pages/Progresso";
 import { Fila } from "./pages/Fila";
 import { Conflitos } from "./pages/Conflitos";
@@ -20,6 +27,7 @@ export function App() {
   const [fila, setFila] = useState<ItemDaFila[] | null>(null);
   const [conflitos, setConflitos] = useState<Conflito[] | null>(null);
   const [capacidades, setCapacidades] = useState<Capacidades | null>(null);
+  const [concordancia, setConcordancia] = useState<Concordancia | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
 
@@ -27,16 +35,18 @@ export function App() {
     setCarregando(true);
     setErro(null);
     try {
-      const [p, f, c, cap] = await Promise.all([
+      const [p, f, c, cap, conc] = await Promise.all([
         api.progresso(),
         api.fila(),
         api.conflitos(),
         api.capacidades(),
+        api.concordancia(),
       ]);
       setProgresso(p);
       setFila(f);
       setConflitos(c);
       setCapacidades(cap);
+      setConcordancia(conc);
     } catch (e) {
       // Falha é exibida, nunca ocultada (§11.4). Sem dado parcial inventado.
       setErro((e as Error).message);
@@ -89,7 +99,9 @@ export function App() {
 
       {!erro && !carregando && (
         <main>
-          {aba === "progresso" && progresso && <Progresso dados={progresso} />}
+          {aba === "progresso" && progresso && (
+            <Progresso dados={progresso} concordancia={concordancia} />
+          )}
           {aba === "fila" && fila && <Fila itens={fila} aoDecidir={() => void carregar()} />}
           {aba === "conflitos" && conflitos && <Conflitos itens={conflitos} />}
           {aba === "capacidades" && capacidades && <Capacidade dados={capacidades} />}

@@ -1,4 +1,4 @@
-import { type Progresso as Dados } from "../api";
+import { type Concordancia, type Progresso as Dados } from "../api";
 
 /**
  * Painel de progresso da curadoria.
@@ -6,7 +6,7 @@ import { type Progresso as Dados } from "../api";
  * Base vazia é declarada vazia, com o próximo passo. Exibir zeros em barras de
  * progresso daria a impressão de um trabalho começado que não começou (§8.5).
  */
-export function Progresso({ dados }: { dados: Dados }) {
+export function Progresso({ dados, concordancia }: { dados: Dados; concordancia: Concordancia | null }) {
   if (dados.base_vazia) {
     return (
       <>
@@ -77,7 +77,61 @@ export function Progresso({ dados }: { dados: Dados }) {
           segundo farmacólogo converte isso num kappa reportável.
         </div>
       )}
+
+      {concordancia && <BlocoConcordancia dados={concordancia} />}
     </>
+  );
+}
+
+/**
+ * Concordância entre anotadores.
+ *
+ * Kappa indefinido é mostrado como indefinido, com o motivo. Exibir zero
+ * mentiria para baixo quando a concordância observada é total; exibir um
+ * mentiria para cima quando o acaso explica tudo.
+ */
+function BlocoConcordancia({ dados }: { dados: Concordancia }) {
+  const motivos: Record<string, string> = {
+    anotadores_sem_item_em_comum:
+      "nenhum item foi anotado de forma independente por um segundo curador",
+    menos_de_dois_itens_pareados: "só há um item pareado — não sustenta kappa",
+    ambos_usaram_um_unico_rotulo:
+      "ambos usaram um único rótulo: o acaso explica toda a concordância e o kappa é indefinido, mesmo com 100% observado",
+  };
+
+  return (
+    <div className="cartao">
+      <div className="rotulo" style={{ marginBottom: "0.6rem" }}>
+        Concordância entre anotadores
+      </div>
+      <div className="grade">
+        <Celula n={dados.itens_pareados} rotulo="itens pareados" />
+        <Celula
+          n={dados.decisoes_marcadas_como_independentes}
+          rotulo="anotações independentes"
+        />
+        <div>
+          <div className="numero">
+            {dados.kappa === null ? "—" : dados.kappa.toFixed(2)}
+          </div>
+          <div className="rotulo">kappa de Cohen</div>
+        </div>
+      </div>
+
+      {dados.kappa === null ? (
+        <p className="sutil" style={{ marginBottom: 0 }}>
+          <strong>Kappa indefinido:</strong>{" "}
+          {motivos[dados.motivo_indefinido ?? ""] ?? dados.motivo_indefinido}. Concordância
+          observada: {(dados.concordancia_observada * 100).toFixed(0)}%.
+        </p>
+      ) : (
+        <p className="sutil" style={{ marginBottom: 0 }}>
+          Leitura: <strong>{dados.leitura}</strong>. Observada{" "}
+          {(dados.concordancia_observada * 100).toFixed(0)}%, esperada por acaso{" "}
+          {((dados.concordancia_esperada ?? 0) * 100).toFixed(0)}%.
+        </p>
+      )}
+    </div>
   );
 }
 

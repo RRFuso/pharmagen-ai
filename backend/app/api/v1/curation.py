@@ -37,13 +37,16 @@ from backend.app.models.identity import User
 from backend.app.models.targets import ProteinTarget
 from backend.app.schemas.curation import (
     AcaoCuradoria,
+    ConcordanciaResponse,
     ConflitoNaFila,
     DecisaoRequest,
     DecisaoResponse,
     ItemDaFila,
     ProgressoCuradoria,
+    RegraDeCuradoria,
     TipoPendencia,
 )
+from backend.app.services.concordancia import medir, parear_decisoes
 from backend.app.services.curation import (
     DecisaoInvalida,
     classificar_pendencia,
@@ -51,6 +54,7 @@ from backend.app.services.curation import (
     montar_progresso,
     validar_decisao,
 )
+from curation.rules.base import regras_por_codigo
 
 router = APIRouter(prefix="/curation", tags=["curation"])
 log = get_logger(__name__)
@@ -291,3 +295,56 @@ def decidir(
         eligible_for_training=ensaio.eligible_for_training,
         decidido_em=decisao.created_at,
     )
+
+
+@router.get("/agreement", response_model=ConcordanciaResponse)
+def concordancia(db: Session = Depends(get_db)) -> ConcordanciaResponse:
+    """Concordância entre anotadores sobre a amostra dupla-anotada.
+
+    Curador único não mede a reprodutibilidade do próprio juízo. Este endpoint
+    existe para que a lacuna seja visível enquanto existir, e para que o número
+    exista assim que um segundo farmacólogo anotar a amostra.
+    """
+    linhas = db.execute(
+        select(
+            CurationDecision.experimental_assay_id.label("assay_id"),
+            CurationDecision.curator_user_id,
+            CurationDecision.outcome,
+            CurationDecision.is_double_annotation,
+            CurationDecision.created_at.label("decided_at"),
+        ).where(CurationDecision.experimental_assay_id.isnot(None))
+    ).mappings()
+
+    registros = [dict(linha) for linha in linhas]
+    resultado = medir(parear_decisoes(registros))
+
+    return ConcordanciaResponse(
+        **resultado.as_dict(),
+        decisoes_totais=len(registros),
+        decisoes_marcadas_como_independentes=sum(
+            1 for r in registros if r["is_double_annotation"]
+        ),
+    )
+
+
+@router.get("/rules", response_model=list[RegraDeCuradoria])
+def regras(db: Session = Depends(get_db)) -> list[RegraDeCuradoria]:
+    """Regras de curadoria registradas, com a versão sob a qual valem."""
+    catalogo = regras_por_codigo()
+    linhas = db.execute(
+        select(CurationRule).order_by(CurationRule.code, CurationRule.version.desc())
+    ).scalars()
+
+    return [
+        RegraDeCuradoria(
+            code=regra.code,
+            version=regra.version,
+            description=regra.description,
+            document_section=regra.document_section,
+            active=regra.active,
+            automatizada=bool(
+                (base := catalogo.get(regra.code)) and base.implementada_em is not None
+            ),
+        )
+        for regra in linhas
+    ]

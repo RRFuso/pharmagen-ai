@@ -51,6 +51,27 @@ export type Conflito = {
   status: string;
 };
 
+export type Concordancia = {
+  itens_pareados: number;
+  concordancia_observada: number;
+  concordancia_esperada: number | null;
+  kappa: number | null;
+  motivo_indefinido: string | null;
+  leitura: string | null;
+  matriz: Record<string, Record<string, number>>;
+  decisoes_totais: number;
+  decisoes_marcadas_como_independentes: number;
+};
+
+export type Regra = {
+  code: string;
+  version: number;
+  description: string;
+  document_section: string | null;
+  active: boolean;
+  automatizada: boolean;
+};
+
 export type Capacidades = {
   name: string;
   version: string;
@@ -94,6 +115,8 @@ export const api = {
   fila: () => pedir<ItemDaFila[]>("/curation/queue"),
   conflitos: () => pedir<Conflito[]>("/curation/conflicts"),
   capacidades: () => pedir<Capacidades>("/meta/capabilities"),
+  concordancia: () => pedir<Concordancia>("/curation/agreement"),
+  regras: () => pedir<Regra[]>("/curation/rules"),
   decidir: (assayId: string, decisao: Decisao) =>
     pedir<{ decision_id: string; eligible_for_training: boolean | null }>(
       `/curation/assays/${assayId}/decisions`,

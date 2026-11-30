@@ -132,3 +132,32 @@ class ProgressoCuradoria(ApiModel):
         if not self.decisoes_registradas:
             return 0.0
         return self.decisoes_com_dupla_anotacao / self.decisoes_registradas
+
+
+class ConcordanciaResponse(ApiModel):
+    """Concordância entre anotadores (§9.2).
+
+    `kappa` é nulo quando indefinido, com o motivo declarado. Devolver zero no
+    lugar mentiria para baixo quando a concordância observada é total; devolver
+    um mentiria para cima quando o acaso explica tudo.
+    """
+
+    itens_pareados: int
+    concordancia_observada: float
+    concordancia_esperada: float | None
+    kappa: float | None
+    motivo_indefinido: str | None
+    leitura: str | None
+    matriz: dict[str, dict[str, int]]
+    decisoes_totais: int
+    decisoes_marcadas_como_independentes: int
+
+
+class RegraDeCuradoria(ApiModel):
+    code: str
+    version: int
+    description: str
+    document_section: str | None
+    active: bool
+    automatizada: bool
+    """False quando a regra exige leitura do artigo. Declarado, não fingido."""

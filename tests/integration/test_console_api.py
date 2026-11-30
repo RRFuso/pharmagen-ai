@@ -340,3 +340,85 @@ class TestReadiness:
     def test_readiness_reporta_banco_ok(self, cliente: TestClient) -> None:
         corpo = cliente.get("/api/v1/health/ready").json()
         assert corpo["checks"]["database"] == "ok"
+
+
+class TestConcordanciaEndpoint:
+    """A lacuna do curador único tem de ser visível enquanto existir."""
+
+    def _decidir(self, cliente, assay_id, **extra):
+        corpo = {
+            "acao": "confirmar",
+            "justificativa": "Secao de metodos confirma a linhagem usada no ensaio.",
+            "valor_confirmado": "HEK293",
+        }
+        corpo.update(extra)
+        return cliente.post(f"/api/v1/curation/assays/{assay_id}/decisions", json=corpo)
+
+    def test_sem_decisao_o_kappa_e_indefinido_nao_zero(self, cliente: TestClient) -> None:
+        corpo = cliente.get("/api/v1/curation/agreement").json()
+        assert corpo["kappa"] is None
+        assert corpo["motivo_indefinido"] == "anotadores_sem_item_em_comum"
+        assert corpo["decisoes_totais"] == 0
+
+    def test_curador_unico_nao_produz_kappa(
+        self, cliente: TestClient, conexao_isolada
+    ) -> None:
+        semear(conexao_isolada, par(assay_cell_type=None))
+        item = cliente.get("/api/v1/curation/queue").json()[0]
+        assert self._decidir(cliente, item["assay_id"]).status_code == 201
+
+        corpo = cliente.get("/api/v1/curation/agreement").json()
+        assert corpo["decisoes_totais"] == 1
+        assert corpo["decisoes_marcadas_como_independentes"] == 0
+        assert corpo["kappa"] is None, "uma decisão de um curador não é concordância"
+
+    def test_anotacao_independente_do_mesmo_curador_nao_pareia(
+        self, cliente: TestClient, conexao_isolada
+    ) -> None:
+        """Concordância consigo mesmo não é concordância entre anotadores."""
+        semear(conexao_isolada, par(assay_cell_type=None))
+        item = cliente.get("/api/v1/curation/queue").json()[0]
+        self._decidir(cliente, item["assay_id"])
+
+        corpo = cliente.get("/api/v1/curation/agreement").json()
+        assert corpo["itens_pareados"] == 0
+
+
+class TestRegrasEndpoint:
+    def test_regras_semeadas_aparecem_com_versao(
+        self, cliente: TestClient, conexao_isolada
+    ) -> None:
+        from sqlalchemy.orm import sessionmaker
+
+        from backend.app.models.curation import CurationRule
+        from curation.rules.base import REGRAS
+
+        Fabrica = sessionmaker(
+            bind=conexao_isolada, future=True, join_transaction_mode="create_savepoint"
+        )
+        with Fabrica() as s:
+            for regra in REGRAS:
+                s.add(
+                    CurationRule(
+                        code=regra.code,
+                        version=regra.version,
+                        description=regra.description,
+                        document_section=regra.document_section,
+                    )
+                )
+            s.commit()
+
+        corpo = cliente.get("/api/v1/curation/rules").json()
+        assert len(corpo) == len(REGRAS)
+        assert all(r["version"] == 1 for r in corpo)
+
+        automatizadas = [r for r in corpo if r["automatizada"]]
+        julgamento = [r for r in corpo if not r["automatizada"]]
+        assert len(automatizadas) == 6
+        assert len(julgamento) == 2, "regras de julgamento são declaradas, não fingidas"
+
+    def test_catalogo_aponta_secao_do_documento(self, cliente: TestClient) -> None:
+        from curation.rules.base import REGRAS
+
+        assert all(r.document_section for r in REGRAS)
+        assert {r.document_section for r in REGRAS} >= {"5.1", "9.4", "2.3", "11.3", "9.3"}

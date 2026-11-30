@@ -6,8 +6,30 @@ A curadoria é o gargalo do projeto e o ativo proprietário real da empresa: o d
 
 ## O que vive aqui
 
-- `rules/` — regras de harmonização versionadas. Mudança de regra exige reexecução da curadoria com preservação do histórico de decisões anteriores (§11.3).
+- `rules/base.py` — as oito regras como dados versionados, cada uma apontando a
+  seção que a origina e a função que a implementa. **Duas delas não têm
+  implementação e são declaradas como tal**: julgar o sistema de expressão na
+  seção de métodos e julgar comparabilidade de ensaio são juízo farmacológico,
+  não automatizáveis. Dizer isso é mais útil que fingir cobertura.
+- `rules/semear.py` — `make seed-rules`. Insere o que falta e **não sobrescreve**
+  o que existe: mudar o texto de uma regra exige nova versão, porque decisões
+  antigas referenciam a versão sob a qual foram tomadas (§11.3).
 - `pipeline/` — ingestão, deduplicação, harmonização e sinalização de conflito.
+
+## Concordância entre anotadores
+
+`GET /api/v1/curation/agreement` calcula o kappa de Cohen sobre a amostra
+dupla-anotada, e aparece no painel de progresso.
+
+Kappa indefinido é reportado como indefinido, com o motivo — em três situações:
+nenhum item anotado independentemente, menos de dois itens pareados, ou ambos os
+anotadores usando um único rótulo. Esta última é o paradoxo clássico: o acaso
+explica toda a concordância, o denominador zera, e o kappa não existe mesmo com
+100% observado. Devolver zero ali mentiria para baixo; devolver um mentiria para
+cima.
+
+Anotação independente do mesmo curador não pareia: concordância consigo mesmo
+não é concordância entre anotadores.
 
 ## As regras de harmonização (§5.1)
 

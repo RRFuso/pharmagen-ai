@@ -24,6 +24,9 @@ fmt:  ## Formata e corrige o que for automático
 	.venv/bin/python -m ruff check --fix .
 	.venv/bin/python -m ruff format .
 
+seed-rules:  ## Semeia as regras de curadoria (idempotente)
+	.venv/bin/python -m curation.rules.semear
+
 fase-a:  ## Inventário da Fase A (exige rede e limiar registrado e comprometido)
 	.venv/bin/python -m curation.pipeline.fase_a
 
