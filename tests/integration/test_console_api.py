@@ -24,6 +24,7 @@ from backend.app.main import app
 from backend.app.models.identity import Organization, User
 from curation.pipeline.ingestao import planejar
 from curation.pipeline.persistencia import aplicar
+from tests.conftest import pular_ou_falhar
 
 pytestmark = pytest.mark.requires_db
 
@@ -43,7 +44,7 @@ TABELAS = (
 def motor():
     url = os.environ.get("DATABASE_URL")
     if not url:
-        pytest.skip("DATABASE_URL não definida")
+        pular_ou_falhar("DATABASE_URL não definida")
     return create_engine(url, future=True)
 
 

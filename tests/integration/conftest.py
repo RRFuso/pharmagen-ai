@@ -26,6 +26,12 @@ def _nome_do_banco(url: str) -> str:
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     url = os.environ.get("DATABASE_URL")
     if not url:
+        if os.environ.get("PHARMAGEN_EXIGIR_INTEGRACAO") == "1":
+            raise pytest.UsageError(
+                "PHARMAGEN_EXIGIR_INTEGRACAO=1 mas DATABASE_URL não está definida. "
+                "As fixtures de integração leem DATABASE_URL, não as variáveis "
+                "POSTGRES_*: sem ela, a suíte passaria verde tendo pulado tudo."
+            )
         return
 
     nome = _nome_do_banco(url)
@@ -38,6 +44,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         f"Use um banco cujo nome contenha 'test', ou defina "
         f"{VARIAVEL_DE_LIBERACAO}=1 se a perda de dado for aceitável."
     )
+
+    # Onde a integração é obrigatória, apontar para o banco errado é erro de
+    # configuração, não motivo para pular: pular aqui seria verde por omissão.
+    if os.environ.get("PHARMAGEN_EXIGIR_INTEGRACAO") == "1":
+        raise pytest.UsageError(motivo)
+
     marca = pytest.mark.skip(reason=motivo)
     for item in items:
         if "requires_db" in item.keywords:

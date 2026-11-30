@@ -55,8 +55,8 @@ def test_disclaimers_negam_comprovacao_e_uso_clinico(client: TestClient) -> None
     assert "mock" in texto
 
 
-@pytest.mark.requires_db
-def test_readiness_verifica_dependencias(client: TestClient) -> None:
-    r = client.get("/api/v1/health/ready")
-    assert r.status_code == 200
-    assert r.json()["checks"]["database"] == "ok"
+# O readiness com banco é verificado em test_console_api.py::TestReadiness, que
+# tem fixture ligada ao banco. A versão que existia aqui usava o `client`
+# simples, sem essa fixture: rodava sem banco, falhava, e a falha nada dizia
+# sobre o readiness — dizia que o ambiente não tinha Postgres. Duplicata sem a
+# guarda é pior que nenhum teste, porque o vermelho deixa de significar algo.

@@ -35,6 +35,7 @@ from backend.app.models.identity import Organization, User
 from backend.app.models.targets import ProteinTarget
 from curation.pipeline.ingestao import planejar
 from curation.pipeline.persistencia import aplicar
+from tests.conftest import pular_ou_falhar
 
 pytestmark = pytest.mark.requires_db
 
@@ -47,7 +48,7 @@ DESCRICAO = "Agonist activity at human beta-2 adrenoceptor in HEK293 cells by cA
 def engine():
     url = os.environ.get("DATABASE_URL")
     if not url:
-        pytest.skip("DATABASE_URL não definida")
+        pular_ou_falhar("DATABASE_URL não definida")
     motor = create_engine(url, future=True)
     with motor.connect() as conexao:
         conexao.execute(text("select 1"))

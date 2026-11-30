@@ -14,6 +14,23 @@ import pytest
 
 from curation.pipeline.limiares import Limiares, carregar_limiares
 
+#: Em CI, pular teste de integração é verde por omissão — esconde que a
+#: verificação não aconteceu. Com esta variável em "1", a ausência de banco
+#: deixa de ser motivo para pular e passa a ser falha.
+EXIGIR_INTEGRACAO = "PHARMAGEN_EXIGIR_INTEGRACAO"
+
+
+def pular_ou_falhar(motivo: str) -> None:
+    """Pula no desenvolvimento; falha onde a integração é obrigatória."""
+    import os
+
+    if os.environ.get(EXIGIR_INTEGRACAO) == "1":
+        pytest.fail(
+            f"{motivo}\n\n{EXIGIR_INTEGRACAO}=1 exige que os testes de integração "
+            "rodem. Pular aqui seria passar verde sem ter verificado."
+        )
+    pytest.skip(motivo)
+
 TEMPLATE = """
 [validacao]
 fracao_treino = {fracao_treino}
