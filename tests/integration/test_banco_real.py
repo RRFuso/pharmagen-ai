@@ -54,10 +54,24 @@ def engine():
     return motor
 
 
+#: Tabelas limpas no início de cada teste, em ordem de dependência.
+#: O TRUNCATE roda DENTRO da transação do teste, que é revertida ao fim — então
+#: dado pré-existente volta. Sem isso, os testes só passam num banco vazio, e
+#: passariam a falhar sozinhos na primeira vez que alguém rodasse a suíte
+#: contra um banco com dado real.
+TABELAS = (
+    "curation_decisions curation_conflicts normalization_records experimental_results "
+    "experimental_assays reference_agonists bibliographic_references molecular_properties "
+    "ligands protein_structures protein_targets curation_rules users projects "
+    "organizations data_provenance"
+).split()
+
+
 @pytest.fixture
 def sessao(engine) -> Iterator[Session]:
     conexao = engine.connect()
     transacao = conexao.begin()
+    conexao.execute(text(f"TRUNCATE {', '.join(TABELAS)} CASCADE"))
     with Session(bind=conexao, join_transaction_mode="create_savepoint") as s:
         yield s
     transacao.rollback()

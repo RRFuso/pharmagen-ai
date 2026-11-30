@@ -10,7 +10,8 @@ install:  ## Instala dependências de desenvolvimento
 test:  ## Testes que não exigem banco
 	.venv/bin/python -m pytest -m "not requires_db"
 
-test-all:  ## Todos os testes (exige Postgres e Redis)
+test-all:  ## Todos os testes (exige Postgres e Redis, em banco de TESTE)
+	@echo 'Os testes de integracao limpam tabelas. O banco precisa ser de teste.'
 	.venv/bin/python -m pytest
 
 test-scientific:  ## Apenas as regras científicas do Documento Mestre
@@ -33,7 +34,10 @@ db-local:  ## Sobe Postgres local sem Docker (dev). UTF8 obrigatório.
 	  [ -f /tmp/pharmagen-pg/PG_VERSION ] || initdb -U pharmagen --auth=trust -D /tmp/pharmagen-pg -E UTF8 --locale=C >/dev/null; \
 	  pg_ctl -D /tmp/pharmagen-pg -o "-p 55432 -k /tmp/pharmagen-run -c listen_addresses=127.0.0.1" -l /tmp/pharmagen-pg/pg.log start || true; \
 	  sleep 2; createdb -h 127.0.0.1 -p 55432 -U pharmagen -E UTF8 --locale=C --template=template0 pharmagen 2>/dev/null || true'
-	@echo 'DATABASE_URL=postgresql+psycopg://pharmagen@127.0.0.1:55432/pharmagen'
+	@runuser -u postgres -- bash -c 'export PATH=/usr/lib/postgresql/16/bin:$$PATH; \
+	  createdb -h 127.0.0.1 -p 55432 -U pharmagen -E UTF8 --locale=C --template=template0 pharmagen_test 2>/dev/null || true'
+	@echo 'DATABASE_URL=postgresql+psycopg://pharmagen@127.0.0.1:55432/pharmagen        (uso)'
+	@echo 'DATABASE_URL=postgresql+psycopg://pharmagen@127.0.0.1:55432/pharmagen_test   (testes)'
 	@echo 'Encoding UTF8 é requisito: em SQL_ASCII o psycopg devolve bytes e o SQLAlchemy quebra.'
 
 db-local-stop:  ## Derruba o Postgres local

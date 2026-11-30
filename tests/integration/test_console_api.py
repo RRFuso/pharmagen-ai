@@ -48,12 +48,32 @@ def motor():
 
 
 @pytest.fixture
-def cliente(motor) -> Iterator[TestClient]:
-    """Cliente com a sessão apontando para o banco de teste, limpo a cada teste."""
-    with motor.begin() as conexao:
-        conexao.execute(text(f"TRUNCATE {', '.join(TABELAS)} CASCADE"))
+def conexao_isolada(motor) -> Iterator[Any]:
+    """Conexão única, em transação revertida ao fim.
 
-    Fabrica = sessionmaker(bind=motor, autocommit=False, autoflush=False, future=True)
+    Todo o teste — o semeador e os endpoints — compartilha esta conexão, e o
+    rollback final desfaz tudo. A versão anterior usava TRUNCATE commitado, que
+    passava nos testes e **apagava dado real** de quem rodasse a suíte contra um
+    banco em uso. Teste de integração não pode destruir o que verifica.
+    """
+    conexao = motor.connect()
+    transacao = conexao.begin()
+    conexao.execute(text(f"TRUNCATE {', '.join(TABELAS)} CASCADE"))
+    yield conexao
+    transacao.rollback()
+    conexao.close()
+
+
+@pytest.fixture
+def cliente(conexao_isolada) -> Iterator[TestClient]:
+    """Cliente com a sessão presa à transação do teste."""
+    Fabrica = sessionmaker(
+        bind=conexao_isolada,
+        autocommit=False,
+        autoflush=False,
+        future=True,
+        join_transaction_mode="create_savepoint",
+    )
 
     def sobrepor() -> Iterator[Session]:
         sessao = Fabrica()
@@ -66,9 +86,6 @@ def cliente(motor) -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
-
-    with motor.begin() as conexao:
-        conexao.execute(text(f"TRUNCATE {', '.join(TABELAS)} CASCADE"))
 
 
 def atividade(**kwargs: Any) -> dict[str, Any]:
@@ -102,8 +119,11 @@ def par(**kwargs: Any) -> list[dict[str, Any]]:
     ]
 
 
-def semear(motor, atividades: list[dict[str, Any]], *, com_curador: bool = True) -> None:
-    Fabrica = sessionmaker(bind=motor, future=True)
+def semear(conexao, atividades: list[dict[str, Any]], *, com_curador: bool = True) -> None:
+    """Semeia pela MESMA conexão do teste, para que o rollback alcance tudo."""
+    Fabrica = sessionmaker(
+        bind=conexao, future=True, join_transaction_mode="create_savepoint"
+    )
     with Fabrica() as sessao:
         if com_curador and sessao.execute(select(User).limit(1)).scalar_one_or_none() is None:
             sufixo = uuid.uuid4().hex[:6]
@@ -128,6 +148,9 @@ def semear(motor, atividades: list[dict[str, Any]], *, com_curador: bool = True)
             nome_do_alvo="ADRB2",
             organismo="Homo sapiens",
         )
+        # commit em modo create_savepoint LIBERA o savepoint para a transação
+        # externa; não escreve no banco. close() sem commit reverteria o
+        # savepoint e descartaria tudo que foi semeado.
         sessao.commit()
 
 
@@ -137,9 +160,9 @@ class TestProgresso:
         assert corpo["base_vazia"] is True
         assert corpo["ensaios_total"] == 0
 
-    def test_base_com_dado_reporta_as_camadas(self, cliente: TestClient, motor) -> None:
-        semear(motor, par(assay_chembl_id="A_OK"))
-        semear(motor, par(assay_chembl_id="A_PEND", assay_cell_type=None))
+    def test_base_com_dado_reporta_as_camadas(self, cliente: TestClient, conexao_isolada) -> None:
+        semear(conexao_isolada, par(assay_chembl_id="A_OK"))
+        semear(conexao_isolada, par(assay_chembl_id="A_PEND", assay_cell_type=None))
 
         corpo = cliente.get("/api/v1/curation/progress").json()
         assert corpo["base_vazia"] is False
@@ -153,14 +176,14 @@ class TestProgresso:
 
 
 class TestFila:
-    def test_fila_vazia_quando_tudo_elegivel(self, cliente: TestClient, motor) -> None:
-        semear(motor, par())
+    def test_fila_vazia_quando_tudo_elegivel(self, cliente: TestClient, conexao_isolada) -> None:
+        semear(conexao_isolada, par())
         assert cliente.get("/api/v1/curation/queue").json() == []
 
     def test_pendente_aparece_com_candidato_e_origem(
-        self, cliente: TestClient, motor
+        self, cliente: TestClient, conexao_isolada
     ) -> None:
-        semear(motor, par(assay_cell_type=None))
+        semear(conexao_isolada, par(assay_cell_type=None))
         fila = cliente.get("/api/v1/curation/queue").json()
 
         assert len(fila) == 1
@@ -181,9 +204,9 @@ class TestDecisao:
         return fila[0]
 
     def test_confirmar_destrava_elegibilidade_lida_do_banco(
-        self, cliente: TestClient, motor
+        self, cliente: TestClient, conexao_isolada
     ) -> None:
-        semear(motor, par(assay_cell_type=None))
+        semear(conexao_isolada, par(assay_cell_type=None))
         item = self._item(cliente)
 
         resposta = cliente.post(
@@ -204,9 +227,9 @@ class TestDecisao:
         assert progresso["decisoes_registradas"] == 1
 
     def test_justificativa_curta_e_recusada_pela_api(
-        self, cliente: TestClient, motor
+        self, cliente: TestClient, conexao_isolada
     ) -> None:
-        semear(motor, par(assay_cell_type=None))
+        semear(conexao_isolada, par(assay_cell_type=None))
         item = self._item(cliente)
         resposta = cliente.post(
             f"/api/v1/curation/assays/{item['assay_id']}/decisions",
@@ -214,8 +237,8 @@ class TestDecisao:
         )
         assert resposta.status_code == 422
 
-    def test_confirmar_sem_valor_e_recusado(self, cliente: TestClient, motor) -> None:
-        semear(motor, par(assay_cell_type=None))
+    def test_confirmar_sem_valor_e_recusado(self, cliente: TestClient, conexao_isolada) -> None:
+        semear(conexao_isolada, par(assay_cell_type=None))
         item = self._item(cliente)
         resposta = cliente.post(
             f"/api/v1/curation/assays/{item['assay_id']}/decisions",
@@ -228,8 +251,8 @@ class TestDecisao:
         assert resposta.status_code == 422
         assert "valor que passa a ser oficial" in resposta.text
 
-    def test_rejeitar_nao_destrava_elegibilidade(self, cliente: TestClient, motor) -> None:
-        semear(motor, par(assay_cell_type=None))
+    def test_rejeitar_nao_destrava_elegibilidade(self, cliente: TestClient, conexao_isolada) -> None:
+        semear(conexao_isolada, par(assay_cell_type=None))
         item = self._item(cliente)
         resposta = cliente.post(
             f"/api/v1/curation/assays/{item['assay_id']}/decisions",
@@ -242,8 +265,8 @@ class TestDecisao:
         assert resposta.json()["eligible_for_training"] is False
         assert len(cliente.get("/api/v1/curation/queue").json()) == 1
 
-    def test_dupla_anotacao_entra_no_progresso(self, cliente: TestClient, motor) -> None:
-        semear(motor, par(assay_cell_type=None))
+    def test_dupla_anotacao_entra_no_progresso(self, cliente: TestClient, conexao_isolada) -> None:
+        semear(conexao_isolada, par(assay_cell_type=None))
         item = self._item(cliente)
         cliente.post(
             f"/api/v1/curation/assays/{item['assay_id']}/decisions",
@@ -257,10 +280,10 @@ class TestDecisao:
         assert progresso["decisoes_com_dupla_anotacao"] == 1
 
     def test_sem_curador_cadastrado_a_decisao_e_barrada(
-        self, cliente: TestClient, motor
+        self, cliente: TestClient, conexao_isolada
     ) -> None:
         """Decisão sem autoria não é auditável (§9.2)."""
-        semear(motor, par(assay_cell_type=None), com_curador=False)
+        semear(conexao_isolada, par(assay_cell_type=None), com_curador=False)
         item = self._item(cliente)
         resposta = cliente.post(
             f"/api/v1/curation/assays/{item['assay_id']}/decisions",
@@ -285,7 +308,7 @@ class TestDecisao:
 
 class TestConflitos:
     def test_conflito_entre_artigos_aparece_na_api(
-        self, cliente: TestClient, motor
+        self, cliente: TestClient, conexao_isolada
     ) -> None:
         composto = "CNCC(O)COc1ccccc1"
         atividades: list[dict[str, Any]] = []
@@ -300,7 +323,7 @@ class TestConflitos:
                 ),
                 atividade(canonical_smiles=composto, standard_value=valor, **comum),
             ]
-        semear(motor, atividades)
+        semear(conexao_isolada, atividades)
 
         conflitos = cliente.get("/api/v1/curation/conflicts").json()
         assert len(conflitos) == 1
@@ -308,8 +331,8 @@ class TestConflitos:
         assert conflitos[0]["uniprot_accession"] == "P07550"
         assert set(conflitos[0]["divergent_classes"]) == {"full_agonist", "partial_agonist"}
 
-    def test_sem_conflito_a_lista_e_vazia(self, cliente: TestClient, motor) -> None:
-        semear(motor, par())
+    def test_sem_conflito_a_lista_e_vazia(self, cliente: TestClient, conexao_isolada) -> None:
+        semear(conexao_isolada, par())
         assert cliente.get("/api/v1/curation/conflicts").json() == []
 
 

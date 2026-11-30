@@ -121,10 +121,10 @@ no DDL.
 # Sem dependências externas
 python -m pytest -m "not requires_db"
 
-# Suíte completa — exige Postgres (UTF8) e Redis
-make db-local            # sobe um cluster local, sem Docker
+# Suíte completa — exige Postgres (UTF8) e Redis, em banco de TESTE
+make db-local            # sobe o cluster e cria pharmagen e pharmagen_test
 redis-server --daemonize yes
-DATABASE_URL=postgresql+psycopg://pharmagen@127.0.0.1:55432/pharmagen \
+DATABASE_URL=postgresql+psycopg://pharmagen@127.0.0.1:55432/pharmagen_test \
   REDIS_URL=redis://127.0.0.1:6379/0 python -m pytest
 
 # Com Postgres e Redis disponíveis
@@ -136,6 +136,12 @@ python -m pytest -m scientific
 # Lint
 python -m ruff check .
 ```
+
+Os testes de integração **pulam** se o nome do banco não contiver `test`: eles
+limpam tabelas para isolar cada caso, e apontar a suíte para um banco em uso
+seria apagar a base curada. A limpeza é transacional e revertida ao fim — há
+teste que confere que dado pré-existente sobrevive à suíte inteira —, mas a
+proteção não é confiança no cuidado: é o banco de teste ser outro.
 
 O banco precisa ser **UTF8**. Em `SQL_ASCII` o psycopg devolve a versão do
 servidor como bytes e o SQLAlchemy quebra na conexão — a imagem Docker do
