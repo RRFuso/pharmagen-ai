@@ -15,10 +15,10 @@ jobs:
         env:
           POSTGRES_USER: pharmagen
           POSTGRES_PASSWORD: change_me
-          POSTGRES_DB: pharmagen
+          POSTGRES_DB: pharmagen_test
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U pharmagen -d pharmagen"
+          --health-cmd "pg_isready -U pharmagen -d pharmagen_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7-alpine
@@ -30,7 +30,7 @@ jobs:
     env:
       POSTGRES_USER: pharmagen
       POSTGRES_PASSWORD: change_me
-      POSTGRES_DB: pharmagen
+      POSTGRES_DB: pharmagen_test
       POSTGRES_HOST: localhost
       POSTGRES_PORT: "5432"
       REDIS_URL: redis://localhost:6379/0
@@ -57,6 +57,23 @@ jobs:
 
       - name: Suíte completa
         run: pytest
+
+      # A guarda de tests/integration/conftest.py pula os testes `requires_db`
+      # quando o nome do banco não contém 'test'. Sem esta checagem, um CI
+      # mal configurado passaria verde tendo pulado a integração inteira —
+      # exatamente o tipo de verde que não significa nada.
+      - name: Garantir que a integração NÃO foi pulada
+        run: |
+          set -o pipefail
+          pytest -m requires_db -q 2>&1 | tee /tmp/integracao.log
+          if grep -qE "[0-9]+ skipped" /tmp/integracao.log; then
+            echo "::error::Testes de integração foram pulados. Verifique POSTGRES_DB."
+            exit 1
+          fi
+          if ! grep -qE "[0-9]+ passed" /tmp/integracao.log; then
+            echo "::error::Nenhum teste de integração rodou."
+            exit 1
+          fi
 
   frontend:
     runs-on: ubuntu-latest
