@@ -49,14 +49,69 @@ fi
 echo "Python: $PY ($("$PY" -V 2>&1))"
 
 # --- ambiente virtual -------------------------------------------------------
-if [ ! -x .venv/bin/python ]; then
+# Um .venv que ja existe pode ter sido criado com versao fora da faixa — por
+# exemplo o 3.14 da imagem padrao do Codespaces. Reaproveitar sem checar fazia
+# o pip falhar no meio e deixar o ambiente incompleto, com erro distante da
+# causa ("No module named httpx" numa execucao posterior).
+recriar=0
+if [ -x .venv/bin/python ]; then
+  V_VENV=$(./.venv/bin/python -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo "0.0")
+  if [ "$(printf '%s\n%s\n' "$MINIMA" "$V_VENV" | sort -V | head -1)" != "$MINIMA" ] ||
+     [ "$V_VENV" = "$MAXIMA_EXCLUSIVA" ] ||
+     [ "$(printf '%s\n%s\n' "$V_VENV" "$MAXIMA_EXCLUSIVA" | sort -V | head -1)" != "$V_VENV" ]; then
+    echo "O .venv existente usa Python $V_VENV, fora da faixa. Recriando."
+    recriar=1
+  fi
+else
+  recriar=1
+fi
+
+if [ "$recriar" = "1" ]; then
+  rm -rf .venv
   "$PY" -m venv .venv
 fi
 
 # Chama o python do venv diretamente, em vez de depender de `activate`: assim
 # o script funciona igual em terminal interativo e em postCreateCommand.
 ./.venv/bin/python -m pip install --quiet --upgrade pip
-./.venv/bin/python -m pip install --quiet -r requirements-dev.txt
+./.venv/bin/python -m pip install -r requirements-dev.txt
+
+# --- o script verifica o proprio resultado ----------------------------------
+# `pip install` pode terminar com pacote faltando sem que o erro apareca onde
+# importa. Falhar aqui, com o nome do modulo, e melhor que falhar depois numa
+# execucao do inventario.
+echo
+echo "Conferindo o ambiente..."
+if ! ./.venv/bin/python - <<'PYCHECK'
+import sys
+
+OBRIGATORIOS = {
+    "httpx": "cliente HTTP do ChEMBL",
+    "rdkit": "canonizacao quimica e esqueletos de Bemis-Murcko",
+    "pytest": "suite de testes",
+    "fastapi": "API",
+    "sqlalchemy": "modelo de dados",
+}
+faltando = []
+for modulo, para_que in OBRIGATORIOS.items():
+    try:
+        __import__(modulo)
+    except ImportError:
+        faltando.append(f"  {modulo} ({para_que})")
+
+if faltando:
+    print("Modulos obrigatorios ausentes:", file=sys.stderr)
+    print("\n".join(faltando), file=sys.stderr)
+    sys.exit(1)
+print(f"  Python {sys.version.split()[0]} — todos os modulos obrigatorios presentes")
+PYCHECK
+then
+  echo >&2
+  echo "ERRO: o ambiente ficou incompleto. A saida do pip acima tem a causa." >&2
+  echo "Em Codespaces, a imagem padrao traz Python 3.14, em que este projeto" >&2
+  echo "nao instala: abra um Codespace NOVO para usar o .devcontainer (3.12)." >&2
+  exit 1
+fi
 
 echo
 echo "Pronto. O ambiente está em .venv/ — chame-o direto, sem ativar:"
