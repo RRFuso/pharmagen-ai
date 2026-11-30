@@ -258,7 +258,10 @@ def _exigir_texto(valor: Any, campo: str) -> str:
     if not texto:
         raise LimiarNaoRegistrado(
             f"'{campo}' não está preenchido. O registro de quem fixou o limiar, quando e "
-            "por quê é parte do gate, não burocracia."
+            "por quê é parte do gate, não burocracia.\n\n"
+            "Atenção ao lugar do valor: ele vai ENTRE AS ASPAS. Texto depois de '#' é "
+            "comentário e o TOML ignora — "
+            f'{campo.split(".")[-1]} = ""   # valor aqui  →  continua vazio.'
         )
     return texto
 
