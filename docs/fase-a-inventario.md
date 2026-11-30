@@ -92,16 +92,15 @@ o ChEMBL, calcula e escreve dois arquivos. Não precisa de Docker, Postgres nem
 Redis — só de Python, rede e o registro assinado.
 
 ```bash
-# 1. Preencha o bloco [registro] em
-#    experiments/PHARMAGEN-001/fase_a_limiares.toml
-#    (o texto da justificativa está em comentário no próprio arquivo)
-
-# 2. Faça commit — é este commit que torna a ordem auditável
-git commit -am "Fixa limiares e desenho da Fase A"
-
-# 3. Rode
-python -m curation.pipeline.fase_a
+bash scripts/assinar.sh "Seu Nome Completo"
+git commit -am "Preenche a assinatura do registro da Fase A"
+./.venv/bin/python -m curation.pipeline.fase_a
 ```
+
+O `assinar.sh` escreve o bloco `[registro]` no lugar certo e **confere com o
+parser** antes de terminar — editar à mão já colocou o valor dentro do
+comentário uma vez, onde o TOML o ignora. O script não faz commit: a assinatura
+é um ato de quem decide, e o commit é o que a registra.
 
 Saída: `experiments/PHARMAGEN-001/relatorios/fase-a-inventario.md` e o `.json`.
 
