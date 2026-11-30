@@ -71,6 +71,40 @@ if [ "$recriar" = "1" ]; then
   "$PY" -m venv .venv
 fi
 
+# --- pip dentro do venv -----------------------------------------------------
+# Em Debian/Ubuntu (a base do Codespaces) o modulo `ensurepip` vem no pacote
+# separado pythonX.Y-venv. Sem ele `python -m venv` cria o .venv mas sem pip, e
+# o erro aparece longe da causa: "No module named pip". Aqui o script repara
+# isso em vez de abortar, porque a distribuicao e quem falta, nao o projeto.
+garantir_pip() {
+  if ./.venv/bin/python -m pip --version >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "O .venv foi criado sem pip. Instalando com ensurepip."
+  if ./.venv/bin/python -m ensurepip --default-pip >/dev/null 2>&1 &&
+     ./.venv/bin/python -m pip --version >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "ensurepip indisponivel neste Python. Tentando o get-pip.py oficial."
+  if command -v curl >/dev/null 2>&1 &&
+     curl -fsSL https://bootstrap.pypa.io/get-pip.py -o .venv/get-pip.py &&
+     ./.venv/bin/python .venv/get-pip.py --quiet &&
+     ./.venv/bin/python -m pip --version >/dev/null 2>&1; then
+    rm -f .venv/get-pip.py
+    return 0
+  fi
+  rm -f .venv/get-pip.py
+  return 1
+}
+
+V_ALVO=$(./.venv/bin/python -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo "3.12")
+if ! garantir_pip; then
+  echo "ERRO: nao foi possivel instalar o pip dentro do .venv." >&2
+  echo "Instale o pacote de venv da distribuicao e rode este script de novo:" >&2
+  echo "  sudo apt-get update && sudo apt-get install -y python${V_ALVO}-venv" >&2
+  exit 1
+fi
+
 # Chama o python do venv diretamente, em vez de depender de `activate`: assim
 # o script funciona igual em terminal interativo e em postCreateCommand.
 ./.venv/bin/python -m pip install --quiet --upgrade pip
