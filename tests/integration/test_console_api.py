@@ -45,7 +45,13 @@ def motor():
     url = os.environ.get("DATABASE_URL")
     if not url:
         pular_ou_falhar("DATABASE_URL não definida")
-    return create_engine(url, future=True)
+    motor = create_engine(url, future=True)
+    try:
+        with motor.connect() as conexao:
+            conexao.execute(text("select 1"))
+    except Exception as exc:  # noqa: BLE001
+        pular_ou_falhar(f"Banco inacessível em {url.rsplit('@', 1)[-1]}: {type(exc).__name__}")
+    return motor
 
 
 @pytest.fixture

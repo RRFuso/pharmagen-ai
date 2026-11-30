@@ -50,8 +50,14 @@ def engine():
     if not url:
         pular_ou_falhar("DATABASE_URL não definida")
     motor = create_engine(url, future=True)
-    with motor.connect() as conexao:
-        conexao.execute(text("select 1"))
+    try:
+        with motor.connect() as conexao:
+            conexao.execute(text("select 1"))
+    except Exception as exc:  # noqa: BLE001 - qualquer falha de conexão serve
+        # DATABASE_URL definida mas banco inacessível. Sem este tratamento o
+        # erro sobe como ERROR de fixture, que não diz se o problema é o
+        # ambiente ou o código.
+        pular_ou_falhar(f"Banco inacessível em {url.rsplit('@', 1)[-1]}: {type(exc).__name__}")
     return motor
 
 
