@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends build-essential libpq-dev curl \
+ && apt-get install -y --no-install-recommends build-essential libpq-dev curl git \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt requirements-dev.txt ./
@@ -16,6 +16,12 @@ RUN pip install -r requirements.txt
 COPY backend ./backend
 COPY engine ./engine
 COPY curation ./curation
+COPY experiments ./experiments
+
+# O inventario inspeciona o commit do arquivo de limiares. Sem isso o git
+# recusa operar num diretorio de outro proprietario e a ordem sai como nao
+# auditavel por motivo errado.
+RUN git config --system --add safe.directory /app
 
 EXPOSE 8000
 

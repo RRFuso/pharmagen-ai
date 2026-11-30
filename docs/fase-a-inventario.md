@@ -87,18 +87,29 @@ A terceira saída precisa estar escrita para ser possível. Um projeto sem crit�
 
 ## Como rodar
 
-O inventário está implementado em `curation/pipeline/`. Ele **se recusa a rodar** enquanto o limiar não estiver registrado:
+**O inventário não usa banco de dados.** Ele lê o registro de limiares, consulta
+o ChEMBL, calcula e escreve dois arquivos. Não precisa de Docker, Postgres nem
+Redis — só de Python, rede e o registro assinado.
 
 ```bash
-# 1. Descomente e preencha os três limiares em
-#    experiments/PHARMAGEN-001/fase_a_limiares.toml, assine o bloco [registro]
-# 2. Faça commit desse arquivo
-git add experiments/PHARMAGEN-001/fase_a_limiares.toml
-git commit -m "Fixa limiares da Fase A"
+# 1. Preencha o bloco [registro] em
+#    experiments/PHARMAGEN-001/fase_a_limiares.toml
+#    (o texto da justificativa está em comentário no próprio arquivo)
+
+# 2. Faça commit — é este commit que torna a ordem auditável
+git commit -am "Fixa limiares e desenho da Fase A"
 
 # 3. Rode
-make fase-a
+python -m curation.pipeline.fase_a
 ```
+
+Saída: `experiments/PHARMAGEN-001/relatorios/fase-a-inventario.md` e o `.json`.
+
+Códigos de saída: `0` o gate passou, `1` não passou, `2` registro incompleto.
+
+O relatório grava o commit git do arquivo de limiares e a data, de modo que a
+ordem "limiar antes da contagem" fique **auditável** e não apenas afirmada.
+Arquivo não comprometido ou com alteração pendente gera aviso explícito.
 
 Saída: `experiments/PHARMAGEN-001/relatorios/fase-a-inventario.md` e o `.json` correspondente.
 

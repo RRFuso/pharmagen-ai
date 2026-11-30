@@ -54,6 +54,12 @@ services:
       - ./backend:/app/backend
       - ./engine:/app/engine
       - ./curation:/app/curation
+      # O inventario da Fase A le o registro de limiares e escreve o relatorio
+      # aqui. Sem este mount, `fase_a` roda no container e nao acha o arquivo.
+      - ./experiments:/app/experiments
+      # Somente leitura: o relatorio grava o commit do registro, e sem .git a
+      # ordem "limiar antes da contagem" sai como nao auditavel.
+      - ./.git:/app/.git:ro
     command: >
       sh -c "alembic -c backend/alembic.ini upgrade head &&
              uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload"
